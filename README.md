@@ -1,110 +1,102 @@
 # Planet X3 — LÖVE2D Port
 
-A native cross-platform (Linux/Windows/macOS) port of the **Planet X3 Open Source Edition** (`px3_ose`) MS-DOS 8086 real-time strategy engine to **[LÖVE (Love2D)](https://love2d.org/)**.
+<p align="center">
+  <strong>English</strong> | <a href="README.pt-BR.md">Português (BR)</a> | <a href="README.ja.md">日本語</a>
+</p>
 
-> **Important Legal Notice:** This repository contains **only the open-source game engine** (licensed under GNU GPL v2 or later) and non-proprietary metadata tables (`maplist.bin`, `mirrors*.dat`). It **does not** include any proprietary artwork, maps, or music from the commercial *Planet X3* release. You must provide the asset files from your own legitimate copy of *Planet X3*.
+<p align="center">
+  <img src="docs/screenshot.png" alt="Planet X3 running natively on Linux with LÖVE2D" width="760">
+</p>
 
----
+Play **Planet X3** — the classic retro MS-DOS real-time strategy game created by David Murray (*The 8-Bit Guy*) — right in a modern window on **Linux, Windows, or macOS**, without needing DOSBox!
 
-## Features
+This project is a fan-made port of the open-source engine ([`px3_ose`](https://github.com/planet-x3/px3_ose)) rewritten for **[LÖVE (Love2D)](https://love2d.org/)**. It reads your original game files directly, keeps the crisp 1990s VGA pixel art intact, and even synthesizes the classic **AdLib (OPL2)** soundtrack on the fly.
 
-- **Direct loading of original Planet X3 assets** — Pure LuaJIT **ZX7 decompressor** reads the original compressed `.VGA`, `.MAP`, `.DAT`, and `.BIN` files directly without pre-conversion.
-- **Pixel-perfect 320×200 VGA renderer** — Exact 256-color VGA palette, transparency compositing (palette index 14), original 8×5 pixel font, nearest-neighbor scaling, resizable window, and fullscreen toggle (`F11`).
-- **Full 18.2 Hz RTS simulation** — Ported from the original 8086 assembly (`px3_ose`):
-  - All 14 maps (including bonus *Six Islands* map), 3 climates (*Grassy*, *Snowy*, *Desert*), and horizontal/vertical map mirroring.
-  - All player units (*Builder*, *Tank*, *Heavy Tank*, *Frigate*, *Scout*, *Soldier*) and buildings (*HQ*, *Power Station*, *Solar Panel*, *Smelter*, *Gas Refinery*, *Factory*, *Radar Station*, *Missile Silo*).
-  - Full Protoid enemy AI (*Pyramid* base expansion, *Sentry Pods*, *Clone Facility*, *Academy*, *Protoid Factory*, *Clone/Advanced Walkers*, *Protoid Tanks*).
-  - All 4 Radar scan modes (*Metallic*, *Hydroscan*, *Thermal*, *Oscillate*).
-  - Nuclear missile targeting and launch, Heavy Tank Sentry/Assault conversion, Tank self-destruct, walls and bridges.
-- **Native AdLib / OPL2 FM Music Synthesizer** — 6-channel 2-operator YM3812 FM synthesizer in pure LuaJIT that plays `A_*.BIN` directly (with automatic fallback to PC Speaker `S_*.BIN`), plus PC Speaker SFX from `SOUNDS.BIN`.
-- **Binary-compatible Save/Load** — Reads and writes `SAVEGAME.DAT` using the original 32768 + 4112 + 5 byte layout.
-- **Keyboard + Mouse Controls** — 100% of original MS-DOS keyboard shortcuts plus optional left-click selection/movement in the playfield and menus.
+> **Note about game files:** Just like the original open-source engine, this repository only contains the **game engine itself** — it does **not** include the artwork, maps, or music from the commercial release of *Planet X3*. You'll need to copy those files from your own copy of the game (it takes less than a minute — see below!).
 
 ---
 
-## Requirements
+## What's Inside?
 
-- **LÖVE 11.4+** (`love` package)
-- A legitimate copy of **Planet X3** (for the proprietary asset files)
+- **Runs in a regular desktop window** — Resize freely or press `F11` for fullscreen, with sharp, authentic 320×200 pixel art.
+- **Classic AdLib / OPL2 music** — Built-in FM sound chip synthesizer plays the original `A_*.BIN` soundtrack (and falls back to PC Speaker if needed), plus the original sound effects.
+- **All maps & climates** — Supports all 14 maps (including the bonus *Six Islands* map), Grassy / Snowy / Desert themes, and horizontal/vertical map mirroring.
+- **Full gameplay** — Build your base, gather minerals, gas, and energy, train units, scan with radar, launch nuclear missiles, and battle the Protoids.
+- **Keyboard + Mouse support** — Every classic MS-DOS shortcut works, plus you can simply click on the map or menus with your mouse.
+- **Compatible saves** — Saves and loads using the same `SAVEGAME.DAT` format as the original DOS version.
 
-### Installing LÖVE on Linux
+---
 
+## How to Play (Step by Step)
+
+### 1. Install LÖVE2D
+You only need [LÖVE](https://love2d.org/) (version 11.4 or newer):
+
+- **Ubuntu / Debian / Linux Mint:**
+  ```bash
+  sudo apt update && sudo apt install love
+  ```
+- **Arch Linux / Manjaro:**
+  ```bash
+  sudo pacman -S love
+  ```
+- **Fedora:**
+  ```bash
+  sudo dnf install love
+  ```
+- **Windows / macOS:** Download the installer from [love2d.org](https://love2d.org/).
+
+### 2. Download this project
 ```bash
-# Ubuntu / Debian
-sudo apt update && sudo apt install love
+git clone https://github.com/ayanicodemos/planet-x3-love2d.git
+cd planet-x3-love2d
+```
 
-# Arch Linux
-sudo pacman -S love
+### 3. Add your Planet X3 game files
+Run the helper script pointing to the folder where your copy of *Planet X3* is located:
+```bash
+chmod +x setup_assets.sh
+./setup_assets.sh "/path/to/your/Planet X3/PX3"
+```
+*(Prefer doing it manually? Check [`assets/README.md`](assets/README.md) for the list of files to copy into `assets/`.)*
 
-# Fedora
-sudo dnf install love
+### 4. Launch the game!
+```bash
+love .
 ```
 
 ---
 
-## Setup & Running
+## Quick Controls Guide
 
-1. **Clone this repository:**
-   ```bash
-   git clone https://github.com/ayanicodemos/planet-x3-love2d.git
-   cd planet-x3-love2d
-   ```
+| Action | How to do it |
+|---|---|
+| **Move unit / Move cursor** | Arrow keys (or click on the map!) |
+| **Select unit or send unit somewhere** | `Enter` (or left-click) |
+| **Switch between your units** | `Tab`, `+`, or `-` |
+| **Switch between your buildings** | `PgDn` / `]` or `PgUp` / `[` |
+| **Save / jump to quick hotkeys** | `Shift + 0–9` to save, `0–9` to jump |
+| **Attack** | `Space` (auto/attack) or `M` (manual aim) |
+| **Builder actions** | `B` Build, `Z` Bulldoze, `P` Pick up, `D` Drop off, `W` Wall, `V` Bridge |
+| **Factory / HQ production** | Select building and press the letter shown on the bottom-right panel |
+| **Radar scans** | Select Radar Station and press `M`, `H`, `T`, or `O` |
+| **Missile Silo** | `B` Build missile, `X`/`Y` (+ `Shift`) aim coordinates, `L` Launch |
+| **Abort current task** | `A` |
+| **Pause / Save / Options Menu** | `ESC` |
+| **Fullscreen** | `F11` |
 
-2. **Copy your Planet X3 assets into `assets/`:**
-   ```bash
-   chmod +x setup_assets.sh
-   ./setup_assets.sh "/path/to/your/Planet X3/PX3"
-   ```
-   See [`assets/README.md`](assets/README.md) for the exact list of expected files.
-
-3. **Run the game:**
-   ```bash
-   love .
-   ```
+*Tip: On the title screen, pressing `0`–`9` works as a music jukebox!*
 
 ---
 
-## Controls
+## Want to Peek Under the Hood?
 
-### General & Navigation
-| Key | Action |
-|---|---|
-| **Arrow Keys** | Move selected unit / Move cursor in browse mode |
-| **Enter** | Toggle browse mode / Select unit or send unit to tile |
-| **Mouse Left Click** | Select unit/building or send unit to clicked tile |
-| **Tab** / **`+`** / **`=`** | Cycle units forward |
-| **Shift+Tab** / **`-`** | Cycle units backward |
-| **PgDn** / **`]`** | Cycle buildings forward |
-| **PgUp** / **`[`** | Cycle buildings backward |
-| **Shift + `0`–`9`** | Assign hotkey to active unit/building |
-| **`0`–`9`** | Jump to hotkeyed unit/building (in Intro Menu: music jukebox) |
-| **`ESC`** | Open In-Game Menu / Cancel current action |
-| **`F11`** | Toggle fullscreen |
-
-### Unit & Building Commands
-| Unit / Building | Keys |
-|---|---|
-| **Builder** | `B` Build structure (`E` Smelter, `F` Factory, `P` Power Station, `S` Solar Panel, `G` Gas Refinery, `R` Radar, `M` Missile Silo, `H` HQ), `Z` Bulldoze, `P` Pickup, `D` Drop off, `W` Wall, `V` Bridge |
-| **Tank** | `Space` Auto-attack, `M` Manual attack, `D` Self-destruct |
-| **Heavy Tank** | `Space` Attack, `S` Convert to Sentry Mode, `A` Convert to Assault Mode |
-| **Frigate** | `Space` Attack |
-| **Scout** | `M` Manual attack |
-| **Headquarters** | `I` Train Infantry (Soldier) |
-| **Factory** | `B` Builder, `T` Tank, `H` Heavy Tank, `F` Frigate (coastal), `S` Scout |
-| **Radar Station** | `M` Metallic, `H` Hydroscan, `T` Thermal, `O` Oscillate |
-| **Missile Silo** | `B` Build missile, `L` Launch, `X`/`Shift+X` and `Y`/`Shift+Y` Set target coordinates |
-| **Any busy unit** | `A` Abort current task |
-
----
-
-## Documentation
-
-For a technical breakdown of how the 16-bit MS-DOS 8086 engine was ported to Lua/LÖVE2D, see [`ARCHITECTURE.md`](ARCHITECTURE.md).
+If you're curious about how an 8086 MS-DOS assembly game was translated into Lua and LÖVE2D, check out [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ---
 
 ## Credits & License
 
-- **Original Planet X3 Engine (`px3_ose`):** David Murray (8-Bit Productions LLC), Jim Leonard, Alex Semenov (shiru8bit), Benedikt Freisen, and contributors — [github.com/planet-x3/px3_ose](https://github.com/planet-x3/px3_ose).
-- **ZX7 Compression Format:** Einar Saukas.
-- **LÖVE2D Port:** Derived from `px3_ose` under the **GNU General Public License v2.0 or later** (see [`COPYING`](COPYING)).
+- **Original Game & Open-Source Engine (`px3_ose`):** David Murray (8-Bit Productions LLC), Jim Leonard, Alex Semenov (shiru8bit), Benedikt Freisen, and contributors — [github.com/planet-x3/px3_ose](https://github.com/planet-x3/px3_ose).
+- **ZX7 Compression:** Einar Saukas.
+- **License:** GNU General Public License v2.0 or later ([`COPYING`](COPYING)).

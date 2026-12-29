@@ -21,7 +21,7 @@ echo "Copying Planet X3 assets from: $SRC_DIR"
 shopt -s nullglob nocaseglob
 
 copied=0
-for pattern in "*.vga" "*.map" "tiledat*.dat" "sounds.bin" "s_*.bin"; do
+for pattern in "*.vga" "*.map" "tiledat*.dat" "sounds.bin" "a_*.bin" "s_*.bin"; do
     for f in "$SRC_DIR"/$pattern; do
         base="$(basename "$f")"
         cp "$f" "$DEST_DIR/${base^^}"

@@ -16,7 +16,7 @@ A native cross-platform (Linux/Windows/macOS) port of the **Planet X3 Open Sourc
   - Full Protoid enemy AI (*Pyramid* base expansion, *Sentry Pods*, *Clone Facility*, *Academy*, *Protoid Factory*, *Clone/Advanced Walkers*, *Protoid Tanks*).
   - All 4 Radar scan modes (*Metallic*, *Hydroscan*, *Thermal*, *Oscillate*).
   - Nuclear missile targeting and launch, Heavy Tank Sentry/Assault conversion, Tank self-destruct, walls and bridges.
-- **Native PC Speaker Audio & Music Synthesizer** — Decodes `SOUNDS.BIN` and `S_*.BIN` streams into PCM square waves via `love.sound.newSoundData`.
+- **Native AdLib / OPL2 FM Music Synthesizer** — 6-channel 2-operator YM3812 FM synthesizer in pure LuaJIT that plays `A_*.BIN` directly (with automatic fallback to PC Speaker `S_*.BIN`), plus PC Speaker SFX from `SOUNDS.BIN`.
 - **Binary-compatible Save/Load** — Reads and writes `SAVEGAME.DAT` using the original 32768 + 4112 + 5 byte layout.
 - **Keyboard + Mouse Controls** — 100% of original MS-DOS keyboard shortcuts plus optional left-click selection/movement in the playfield and menus.
 

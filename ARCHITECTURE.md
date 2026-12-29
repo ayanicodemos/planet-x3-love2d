@@ -69,11 +69,13 @@ Each simulation tick decrements `unit_timer[u]` for active units; when it reache
 
 ---
 
-## 4. Audio Synthesis
+## 4. Audio Synthesis (AdLib OPL2 + PC Speaker)
 
-`src/audio.lua` decodes shiru8bit's compact stream format (`SOUNDS.BIN` and `S_*.BIN` from `src/audio/soundsys.s`):
-- Reads per-channel opcodes (`0x01..0xBF` wait frames, `0xC0..0xCF` volume, `0xD0..0xD2` PIT period, `0xD3`/`0xD7`/`0xFC`/`0xFD` back-references).
-- Converts 16-bit PIT divisors to frequencies via `1193182 / period` Hz and synthesizes 22,050 Hz 16-bit PCM square waves into `love.sound.newSoundData` sources.
+`src/audio.lua` decodes shiru8bit's compact stream format (`A_*.BIN`, `S_*.BIN`, and `SOUNDS.BIN` from `src/audio/soundsys.s`):
+- **AdLib / OPL2 (`A_*.BIN`, primary):** 6-channel 2-operator FM synthesizer matching `ssy_adlib_update`:
+  - Decodes shared 36-byte virtual register writes (`$D8..$FB`) for modulator/carrier frequency multipliers, modulator total level, feedback/algorithm (`FM` vs `Additive`), and all 4 OPL2 waveforms (`sine`, `half-sine`, `abs-sine`, `quarter-sine`).
+  - Converts 16-bit OPL2 `F-Number` + `Block` values via `fnum * 49716 / 2^(20 - block)` Hz and 0.75 dB/step attenuation tables into 22,050 Hz 16-bit PCM `SoundData`.
+- **PC Speaker (`SOUNDS.BIN` SFX + `S_*.BIN` fallback):** Converts 16-bit PIT divisors via `1193182 / period` Hz into square-wave PCM `SoundData`.
 
 ---
 

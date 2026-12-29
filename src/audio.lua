@@ -1,11 +1,13 @@
 -- Audio & Music Synthesizer for Planet X3 LÖVE2D Port
--- Supports:
---   1. AdLib / OPL2 (YM3812) 6-channel 2-operator FM synthesis (A_*.BIN) [Primary]
---   2. PC Speaker square-wave synthesis (S_*.BIN) [Fallback] + PC Speaker SFX (SOUNDS.BIN)
--- Stream format & OPL2 register mapping ported from px3_ose/src/audio/soundsys.s (shiru8bit).
+-- Supports 3 selectable music modes:
+--   1. "adlib"   — AdLib / OPL2 (YM3812) 6-channel 2-operator FM synthesis (A_*.BIN)
+--   2. "tandy"   — Tandy / PCjr (SN76489) 3-voice square + 1 noise PSG synthesis (T_*.BIN)
+--   3. "speaker" — PC Speaker square-wave synthesis (S_*.BIN)
+-- Plus PC Speaker SFX (SOUNDS.BIN).
+-- Stream format & register mappings ported from px3_ose/src/audio/soundsys.s (shiru8bit).
 
 local bit = require("bit")
-local band, rshift = bit.band, bit.rshift
+local band, bor, bxor, lshift, rshift = bit.band, bit.bor, bit.bxor, bit.lshift, bit.rshift
 local assets = require("src.assets")
 local sbyte = string.byte
 local sin, floor, abs, pi = math.sin, math.floor, math.abs, math.pi
@@ -17,31 +19,32 @@ local TICK_HZ = 72.8077
 local SAMPLES_PER_TICK = floor(SAMPLE_RATE / TICK_HZ)
 local PIT_CLOCK = 1193182.0
 local OPL_CLOCK = 49716.0
+local PSG_CLOCK = 3579545.0
 
-local ADLIB_TRACK_FILES = {
-    [0] = "A_MENU.BIN",
-    [1] = "A_MUS01.BIN",
-    [2] = "A_MUS02.BIN",
-    [3] = "A_MUS03.BIN",
-    [4] = "A_MUS04.BIN",
-    [5] = "A_MUS05.BIN",
-    [6] = "A_MUS06.BIN",
-    [7] = "A_MUS07.BIN",
-    [8] = "A_WIN.BIN",
-    [9] = "A_LOSE.BIN",
+M.MODES = { "adlib", "tandy", "speaker" }
+M.MODE_LABELS = {
+    adlib   = "ADLIB  ",
+    tandy   = "TANDY  ",
+    speaker = "SPEAKER",
 }
 
-local SPEAKER_TRACK_FILES = {
-    [0] = "S_MENU.BIN",
-    [1] = "S_MUS01.BIN",
-    [2] = "S_MUS02.BIN",
-    [3] = "S_MUS03.BIN",
-    [4] = "S_MUS04.BIN",
-    [5] = "S_MUS05.BIN",
-    [6] = "S_MUS06.BIN",
-    [7] = "S_MUS07.BIN",
-    [8] = "S_WIN.BIN",
-    [9] = "S_LOSE.BIN",
+local TRACK_SUFFIXES = {
+    [0] = "_MENU.BIN",
+    [1] = "_MUS01.BIN",
+    [2] = "_MUS02.BIN",
+    [3] = "_MUS03.BIN",
+    [4] = "_MUS04.BIN",
+    [5] = "_MUS05.BIN",
+    [6] = "_MUS06.BIN",
+    [7] = "_MUS07.BIN",
+    [8] = "_WIN.BIN",
+    [9] = "_LOSE.BIN",
+}
+
+local MODE_PREFIX = {
+    adlib   = "A",
+    tandy   = "T",
+    speaker = "S",
 }
 
 -- OPL2 frequency multiplier table (bits 0..3 of register 0x20/0x23)
@@ -57,11 +60,13 @@ local ADLIB_VOL_TL = {
 -- Precompute OPL2 Total Level (0..63) -> linear amplitude (0.75 dB per step)
 local OPL_TL_GAIN = {}
 for tl = 0, 63 do
-    if tl >= 63 then
-        OPL_TL_GAIN[tl] = 0.0
-    else
-        OPL_TL_GAIN[tl] = 10 ^ (-0.75 * tl / 20.0)
-    end
+    OPL_TL_GAIN[tl] = (tl >= 63) and 0.0 or (10 ^ (-0.75 * tl / 20.0))
+end
+
+-- Precompute SN76489 attenuation (0..15: 0=max, 15=off, 2 dB per step)
+local PSG_VOL_GAIN = {}
+for a = 0, 15 do
+    PSG_VOL_GAIN[a] = (a >= 15) and 0.0 or (10 ^ (-2.0 * a / 20.0))
 end
 
 -- Precompute OPL2 Feedback (0..7) scaling factors (in radians)
@@ -76,8 +81,7 @@ local OPL_FB_SCALE = {
     [7] = pi * 4,
 }
 
--- Precompute 4 OPL2 waveforms (1024-entry lookup tables for fast synthesis)
--- 0 = full sine, 1 = half-sine, 2 = abs-sine, 3 = quarter-sine (pulse-sine)
+-- Precompute 4 OPL2 waveforms (1024-entry lookup tables)
 local WAVE_SIZE = 1024
 local WAVE_MASK = WAVE_SIZE - 1
 local OPL_WAVES = { [0] = {}, [1] = {}, [2] = {}, [3] = {} }
@@ -97,7 +101,7 @@ local function read_u16(data, pos)
 end
 
 -- =========================================================================
--- PC SPEAKER STREAM DECODER (SFX + Fallback Music)
+-- PC SPEAKER STREAM DECODER (SFX + PC Speaker Music)
 -- =========================================================================
 
 local function decode_speaker_stream(data, start_off, max_frames)
@@ -199,33 +203,20 @@ local function render_adlib_song(raw, master_gain)
     if num_ch <= 0 or num_ch > 6 then return nil end
 
     local dlen = #raw
-    local max_frames = floor(TICK_HZ * 90) -- up to 90s per track
-
-    -- Shared virtual register array (36 bytes = 6 channels x 6 regs, $d8..$fb)
+    local max_frames = floor(TICK_HZ * 90)
     local vregs = {}
     for i = 0, 35 do vregs[i] = 0 end
 
-    -- Per-channel stream & synthesizer state
     local chs = {}
     for c = 1, num_ch do
         local off = read_u16(raw, 3 + (c - 1) * 2)
         chs[c] = {
-            ptr = off + 1,
-            ret_ptr = 0,
-            prev_ref = 0,
-            wait = 0,
-            done = false,
-            vol = 0,
-            pitch2 = 0, -- OPL2 F-num + Block + KeyOn
-            mod_phase = 0.0,
-            car_phase = 0.0,
-            fb1 = 0.0,
-            fb2 = 0.0,
-            env = 0.0,  -- smooth amplitude envelope to avoid clicks
+            ptr = off + 1, ret_ptr = 0, prev_ref = 0,
+            wait = 0, done = false, vol = 0, pitch2 = 0,
+            mod_phase = 0.0, car_phase = 0.0, fb1 = 0.0, fb2 = 0.0, env = 0.0,
         }
     end
 
-    -- Step all 6 streams together frame-by-frame (because $d8..$fb writes to shared vregs)
     local frame_snapshots = {}
     local nframes = 0
 
@@ -242,8 +233,7 @@ local function render_adlib_song(raw, master_gain)
                         local op = sbyte(raw, ch.ptr)
                         ch.ptr = ch.ptr + 1
                         if op == 0xFF then
-                            ch.done = true
-                            break
+                            ch.done = true; break
                         elseif op == 0xFE then
                             -- loop start
                         elseif op == 0xFC then
@@ -274,9 +264,7 @@ local function render_adlib_song(raw, master_gain)
                             local val = sbyte(raw, ch.ptr) or 0; ch.ptr = ch.ptr + 1
                             vregs[op - 0xD8] = val
                         elseif op >= 0x01 and op <= 0xBF then
-                            ch.wait = op - 1
-                            any_active = true
-                            break
+                            ch.wait = op - 1; any_active = true; break
                         end
                     end
                 end
@@ -284,22 +272,15 @@ local function render_adlib_song(raw, master_gain)
         end
 
         if not any_active then break end
-
-        -- Snapshot channel parameters for this 72.8 Hz tick
         nframes = nframes + 1
         local snap = {}
         for c = 1, num_ch do
             local ch = chs[c]
             local rb = (c - 1) * 6
             snap[c] = {
-                ch.vol,
-                ch.pitch2,
-                vregs[rb],     -- mod mult
-                vregs[rb + 1], -- car mult
-                vregs[rb + 2], -- mod TL
-                vregs[rb + 3], -- feedback + algo
-                vregs[rb + 4], -- mod wave
-                vregs[rb + 5], -- car wave
+                ch.vol, ch.pitch2,
+                vregs[rb], vregs[rb + 1], vregs[rb + 2],
+                vregs[rb + 3], vregs[rb + 4], vregs[rb + 5],
             }
         end
         frame_snapshots[nframes] = snap
@@ -307,7 +288,6 @@ local function render_adlib_song(raw, master_gain)
 
     if nframes == 0 then return nil end
 
-    -- Synthesize PCM samples
     local total_samples = nframes * SAMPLES_PER_TICK
     local sd = love.sound.newSoundData(total_samples, SAMPLE_RATE, 16, 1)
     local sample_idx = 0
@@ -317,21 +297,12 @@ local function render_adlib_song(raw, master_gain)
 
     for f = 1, nframes do
         local snap = frame_snapshots[f]
-        -- Precompute per-channel constants for this tick
-        local c_freq = {}
-        local c_mstep = {}
-        local c_cstep = {}
-        local c_mgain = {}
-        local c_target_gain = {}
-        local c_fb = {}
-        local c_additive = {}
-        local c_mwave = {}
-        local c_cwave = {}
+        local c_freq, c_mstep, c_cstep, c_mgain = {}, {}, {}, {}
+        local c_target_gain, c_fb, c_additive, c_mwave, c_cwave = {}, {}, {}, {}, {}
 
         for c = 1, num_ch do
             local st = snap[c]
-            local vol = st[1]
-            local p2 = st[2]
+            local vol, p2 = st[1], st[2]
             local fnum = band(p2, 0x03FF)
             local block = band(rshift(p2, 10), 0x07)
             local keyon = band(p2, 0x2000) ~= 0
@@ -364,14 +335,10 @@ local function render_adlib_song(raw, master_gain)
             for c = 1, num_ch do
                 local ch = chs[c]
                 local tgt = c_target_gain[c]
-                -- Fast smooth envelope (matches OPL2 AR=14 / RR=14 without clicks)
                 ch.env = ch.env + (tgt - ch.env) * (tgt > ch.env and 0.12 or 0.06)
 
                 if ch.env > 0.0005 and c_freq[c] > 0 then
-                    local mw = c_mwave[c]
-                    local cw = c_cwave[c]
-
-                    -- Operator 1 (Modulator with self-feedback)
+                    local mw, cw = c_mwave[c], c_cwave[c]
                     local mp = ch.mod_phase + c_mstep[c]
                     if mp >= WAVE_SIZE then mp = mp - WAVE_SIZE end
                     ch.mod_phase = mp
@@ -382,15 +349,13 @@ local function render_adlib_song(raw, master_gain)
                     ch.fb2 = ch.fb1
                     ch.fb1 = mod_out
 
-                    -- Operator 2 (Carrier)
                     local cp = ch.car_phase + c_cstep[c]
                     if cp >= WAVE_SIZE then cp = cp - WAVE_SIZE end
                     ch.car_phase = cp
 
                     local out
                     if c_additive[c] then
-                        local cidx = band(floor(cp), WAVE_MASK)
-                        out = (cw[cidx] + mod_out * c_mgain[c]) * 0.5 * ch.env
+                        out = (cw[band(floor(cp), WAVE_MASK)] + mod_out * c_mgain[c]) * 0.5 * ch.env
                     else
                         local cidx = band(floor(cp + mod_out * c_mgain[c] * rad_to_idx), WAVE_MASK)
                         out = cw[cidx] * ch.env
@@ -412,7 +377,170 @@ local function render_adlib_song(raw, master_gain)
 end
 
 -- =========================================================================
--- PC SPEAKER FALLBACK MUSIC SYNTHESIZER (S_*.BIN)
+-- TANDY / PCJR (SN76489) 4-CHANNEL PSG SYNTHESIZER (T_*.BIN)
+-- =========================================================================
+
+local function render_tandy_song(raw, master_gain)
+    if not raw or #raw < 4 then return nil end
+    local num_ch = sbyte(raw, 2) or 0
+    if num_ch <= 0 or num_ch > 4 then return nil end
+
+    local dlen = #raw
+    local max_frames = floor(TICK_HZ * 90)
+    local noise_reg = 0xE4 -- default white noise
+
+    local chs = {}
+    for c = 1, num_ch do
+        local off = read_u16(raw, 3 + (c - 1) * 2)
+        chs[c] = {
+            ptr = off + 1, ret_ptr = 0, prev_ref = 0,
+            wait = 0, done = false, vol = 15, pitch2 = 0, -- SN76489: 15 = silent
+        }
+    end
+
+    local frame_snapshots = {}
+    local nframes = 0
+
+    while nframes < max_frames do
+        local any_active = false
+        for c = 1, num_ch do
+            local ch = chs[c]
+            if not ch.done then
+                if ch.wait > 0 then
+                    ch.wait = ch.wait - 1
+                    any_active = true
+                else
+                    while ch.ptr >= 1 and ch.ptr <= dlen do
+                        local op = sbyte(raw, ch.ptr)
+                        ch.ptr = ch.ptr + 1
+                        if op == 0xFF then
+                            ch.done = true; break
+                        elseif op == 0xFE then
+                            -- loop start
+                        elseif op == 0xFC then
+                            if ch.ret_ptr ~= 0 then ch.ptr = ch.ret_ptr; ch.ret_ptr = 0 end
+                        elseif op == 0xFD then
+                            local target = read_u16(raw, ch.ptr); ch.ptr = ch.ptr + 2
+                            ch.ret_ptr = ch.ptr; ch.prev_ref = target + 1; ch.ptr = ch.prev_ref
+                        elseif op == 0xD3 then
+                            local back = sbyte(raw, ch.ptr) or 1; ch.ptr = ch.ptr + 1
+                            ch.ret_ptr = ch.ptr; ch.prev_ref = ch.ptr - 2 - back; ch.ptr = ch.prev_ref
+                        elseif op == 0xD7 then
+                            if ch.prev_ref ~= 0 then ch.ret_ptr = ch.ptr; ch.ptr = ch.prev_ref end
+                        elseif op >= 0xC0 and op <= 0xCF then
+                            ch.vol = op - 0xC0
+                        elseif op == 0xD0 or op == 0xD1 then
+                            ch.ptr = ch.ptr + 1
+                        elseif op == 0xD2 then
+                            ch.ptr = ch.ptr + 2
+                        elseif op == 0xD4 then
+                            local lo = sbyte(raw, ch.ptr) or 0; ch.ptr = ch.ptr + 1
+                            ch.pitch2 = floor(ch.pitch2 / 256) * 256 + lo
+                        elseif op == 0xD5 then
+                            local hi = sbyte(raw, ch.ptr) or 0; ch.ptr = ch.ptr + 1
+                            ch.pitch2 = (ch.pitch2 % 256) + hi * 256
+                        elseif op == 0xD6 then
+                            ch.pitch2 = read_u16(raw, ch.ptr); ch.ptr = ch.ptr + 2
+                        elseif op == 0xD8 then
+                            noise_reg = sbyte(raw, ch.ptr) or 0xE4; ch.ptr = ch.ptr + 1
+                        elseif op >= 0xD9 and op <= 0xFB then
+                            ch.ptr = ch.ptr + 1
+                        elseif op >= 0x01 and op <= 0xBF then
+                            ch.wait = op - 1; any_active = true; break
+                        end
+                    end
+                end
+            end
+        end
+
+        if not any_active then break end
+        nframes = nframes + 1
+        local snap = { noise = noise_reg }
+        for c = 1, num_ch do
+            snap[c] = { chs[c].vol, chs[c].pitch2 }
+        end
+        frame_snapshots[nframes] = snap
+    end
+
+    if nframes == 0 then return nil end
+
+    local total_samples = nframes * SAMPLES_PER_TICK
+    local sd = love.sound.newSoundData(total_samples, SAMPLE_RATE, 16, 1)
+    local phases = { 0, 0, 0, 0 }
+    local lfsr = 0x4000 -- 15-bit SN76489 noise LFSR
+    local ch_gain = master_gain / 3.5
+    local sample_idx = 0
+
+    for f = 1, nframes do
+        local snap = frame_snapshots[f]
+        local steps, amps = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }
+        local ch3_div = 16
+
+        for c = 1, math.min(3, num_ch) do
+            local st = snap[c]
+            local atten = band(st[1], 0x0F)
+            local p2 = st[2]
+            local n_lo = band(p2, 0x0F)
+            local n_hi = band(rshift(p2, 8), 0x3F)
+            local div = n_lo + n_hi * 16
+            if c == 3 and div > 0 then ch3_div = div end
+            if atten < 15 and div > 1 then
+                local freq = PSG_CLOCK / (32.0 * div)
+                if freq <= 9500 then
+                    steps[c] = freq / SAMPLE_RATE
+                    amps[c] = PSG_VOL_GAIN[atten] * ch_gain
+                end
+            end
+        end
+
+        -- Channel 4: Noise
+        local white_noise = true
+        if num_ch >= 4 and snap[4] then
+            local atten = band(snap[4][1], 0x0F)
+            if atten < 15 then
+                local nr = snap.noise or 0xE4
+                white_noise = band(nr, 0x04) ~= 0
+                local nf = band(nr, 0x03)
+                local ndiv = (nf == 0 and 16) or (nf == 1 and 32) or (nf == 2 and 64) or ch3_div
+                local nfreq = PSG_CLOCK / (32.0 * math.max(1, ndiv))
+                steps[4] = nfreq / SAMPLE_RATE
+                amps[4] = PSG_VOL_GAIN[atten] * ch_gain * 0.85
+            end
+        end
+
+        for _ = 1, SAMPLES_PER_TICK do
+            local mix = 0.0
+            for c = 1, 3 do
+                if amps[c] > 0 then
+                    local p = phases[c] + steps[c]
+                    if p >= 1.0 then p = p - floor(p) end
+                    phases[c] = p
+                    mix = mix + (p < 0.5 and amps[c] or -amps[c])
+                end
+            end
+            if amps[4] > 0 then
+                local p = phases[4] + steps[4]
+                if p >= 1.0 then
+                    p = p - floor(p)
+                    local fb = white_noise and bxor(band(lfsr, 1), band(rshift(lfsr, 1), 1)) or band(lfsr, 1)
+                    lfsr = bor(rshift(lfsr, 1), lshift(fb, 14))
+                end
+                phases[4] = p
+                mix = mix + ((band(lfsr, 1) == 1) and amps[4] or -amps[4])
+            end
+            if mix > 0.95 then mix = 0.95 elseif mix < -0.95 then mix = -0.95 end
+            sd:setSample(sample_idx, mix)
+            sample_idx = sample_idx + 1
+        end
+    end
+
+    local src = love.audio.newSource(sd, "static")
+    src:setLooping(true)
+    return src
+end
+
+-- =========================================================================
+-- PC SPEAKER MUSIC SYNTHESIZER (S_*.BIN)
 -- =========================================================================
 
 local function render_speaker_song(raw, gain)
@@ -480,10 +608,11 @@ end
 
 function M.new()
     local self = setmetatable({}, { __index = M })
+    self.mode = "adlib" -- "adlib", "tandy", "speaker"
     self.music_on = true
     self.sfx_on = true
     self.sfx_sources = {}
-    self.music_cache = {}
+    self.music_cache = { adlib = {}, tandy = {}, speaker = {} }
     self.current_music = nil
     self.current_track = -1
 
@@ -504,12 +633,46 @@ function M.new()
     return self
 end
 
+function M:get_mode_label()
+    return M.MODE_LABELS[self.mode] or "ADLIB  "
+end
+
+function M:cycle_mode()
+    local next_idx = 1
+    for i, m in ipairs(M.MODES) do
+        if m == self.mode then
+            next_idx = (i % #M.MODES) + 1
+            break
+        end
+    end
+    self.mode = M.MODES[next_idx]
+    if self.music_on and self.current_track >= 0 then
+        self:play_music(self.current_track)
+    end
+end
+
 function M:play_sfx(id)
     if not self.sfx_on then return end
     local src = self.sfx_sources[id]
     if src then
         src:stop()
         src:play()
+    end
+end
+
+local function load_and_render(mode, track_id)
+    local suffix = TRACK_SUFFIXES[track_id]
+    if not suffix then return nil end
+    local fname = MODE_PREFIX[mode] .. suffix
+    local ok, raw = pcall(assets.load_raw_zx7, fname)
+    if not ok or not raw then return nil end
+
+    if mode == "adlib" then
+        return render_adlib_song(raw, 0.45)
+    elseif mode == "tandy" then
+        return render_tandy_song(raw, 0.30)
+    else
+        return render_speaker_song(raw, 0.14)
     end
 end
 
@@ -521,26 +684,20 @@ function M:play_music(track_id)
     end
     if not self.music_on then return end
 
-    local src = self.music_cache[track_id]
+    local cache = self.music_cache[self.mode]
+    local src = cache[track_id]
     if src == nil then
-        -- Prefer AdLib / OPL2 (A_*.BIN), fallback to PC Speaker (S_*.BIN)
-        local adlib_fn = ADLIB_TRACK_FILES[track_id]
-        if adlib_fn then
-            local ok, raw = pcall(assets.load_raw_zx7, adlib_fn)
-            if ok and raw then
-                src = render_adlib_song(raw, 0.45)
-            end
-        end
+        src = load_and_render(self.mode, track_id)
+        -- Fallback order if requested mode's asset is missing
         if not src then
-            local spk_fn = SPEAKER_TRACK_FILES[track_id]
-            if spk_fn then
-                local ok, raw = pcall(assets.load_raw_zx7, spk_fn)
-                if ok and raw then
-                    src = render_speaker_song(raw, 0.14)
+            for _, fallback in ipairs(M.MODES) do
+                if fallback ~= self.mode then
+                    src = load_and_render(fallback, track_id)
+                    if src then break end
                 end
             end
         end
-        self.music_cache[track_id] = src or false
+        cache[track_id] = src or false
     end
 
     if src then

@@ -1361,6 +1361,7 @@ function M:get_active_menu_items()
             "MIRRORED (H):" .. (self.mirror_h and "ON " or "OFF"),
             "MIRRORED (V):" .. (self.mirror_v and "ON " or "OFF"),
             "CLIMATE:" .. (CLIMATE_NAMES[ts] or "GRASSY  "),
+            "AUDIO:" .. self.audio:get_mode_label() .. "   ",
         }
     elseif self.state == "game_menu" then
         return {
@@ -1370,6 +1371,7 @@ function M:get_active_menu_items()
             "SCREEN WIDTH-" .. (self.screen_width == 19 and "STD" or "RED"),
             "TRANSPARENCY-" .. (self.video_trans and "ON " or "OFF"),
             "    MUSIC-" .. (self.audio.music_on and "ON    " or "OFF   "),
+            "  AUDIO:" .. self.audio:get_mode_label() .. " ",
             "  SOUND FX-" .. (self.audio.sfx_on and "ON   " or "OFF  "),
             " MOUSE CTRL-ON  ",
             "   EXIT GAME    ",
@@ -1986,6 +1988,9 @@ function M:activate_menu_item()
             local cl = self.maps[self.map_idx].climates
             self.climate_idx = (self.climate_idx % #cl) + 1
             self.audio:play_sfx(7)
+        elseif sel == 6 then
+            self.audio:cycle_mode()
+            self.audio:play_sfx(7)
         end
     elseif self.state == "game_menu" then
         if sel == 1 then
@@ -2014,14 +2019,17 @@ function M:activate_menu_item()
             self.audio:set_music_on(not self.audio.music_on)
             self.audio:play_sfx(7)
         elseif sel == 7 then
-            self.audio.sfx_on = not self.audio.sfx_on
+            self.audio:cycle_mode()
             self.audio:play_sfx(7)
         elseif sel == 8 then
+            self.audio.sfx_on = not self.audio.sfx_on
+            self.audio:play_sfx(7)
+        elseif sel == 9 then
             self.popup_lines = { "PLEASE DO NOT", " PRESS THIS", "BUTTON AGAIN. " }
             self.popup_return_state = "game_menu"
             self.state = "popup"
             self.audio:play_sfx(7)
-        elseif sel == 9 then
+        elseif sel == 10 then
             self.state = "intro"
             self.menu_sel = 1
             self.audio:play_music(0)
@@ -2034,13 +2042,15 @@ function M:mousepressed(vx, vy, button)
     if button ~= 1 then return end
 
     if self.state == "intro" or self.state == "settings" then
-        if vx >= 96 and vx <= 224 and vy >= 142 and vy < 142 + 5 * 6 then
+        local count = #self:get_active_menu_items()
+        if vx >= 96 and vx <= 224 and vy >= 142 and vy < 142 + count * 6 then
             self.menu_sel = math.floor((vy - 142) / 6) + 1
             self:activate_menu_item()
         end
         return
     elseif self.state == "game_menu" then
-        if vx >= 96 and vx <= 224 and vy >= 60 and vy < 60 + 9 * 6 then
+        local count = #self:get_active_menu_items()
+        if vx >= 96 and vx <= 224 and vy >= 60 and vy < 60 + count * 6 then
             self.menu_sel = math.floor((vy - 60) / 6) + 1
             self:activate_menu_item()
         end

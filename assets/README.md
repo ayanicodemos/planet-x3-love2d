@@ -16,4 +16,5 @@ Copy the following files from your legitimate copy of **Planet X3** into this `a
 - **Maps:** `MAP00.MAP` through `MAP12.MAP` (and optionally `6ISLAND/SAVEGAME.DAT` truncated to 32768 bytes as `MAP13.RAW`)
 - **Audio (optional):**
   - **AdLib / OPL2 (recommended):** `A_MENU.BIN`, `A_MUS01.BIN`–`A_MUS07.BIN`, `A_WIN.BIN`, `A_LOSE.BIN`
+  - **Tandy / PCjr (SN76489):** `T_MENU.BIN`, `T_MUS01.BIN`–`T_MUS07.BIN`, `T_WIN.BIN`, `T_LOSE.BIN`
   - **PC Speaker (SFX + fallback music):** `SOUNDS.BIN`, `S_MENU.BIN`, `S_MUS01.BIN`–`S_MUS07.BIN`, `S_WIN.BIN`, `S_LOSE.BIN`

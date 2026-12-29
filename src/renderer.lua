@@ -235,6 +235,9 @@ function M:render_intro(game)
 
     local items = game:get_active_menu_items()
     local bx, by = 96, 142
+    if #items > 5 then
+        self:draw_rect(94, 140, 132, #items * 6 + 4, M.C.BLACK)
+    end
     for i, label in ipairs(items) do
         local is_sel = (i == game.menu_sel)
         self:draw_text(label, bx, by + (i - 1) * 6, M.C.WHITE, is_sel and M.C.NORM_BRIGHT or M.C.BLACK)
@@ -362,8 +365,8 @@ function M:render_gameplay(game)
 
     -- In-game ESC menu or popup overlay
     if game.state == "game_menu" then
-        self:draw_rect(92, 58, 136, 56, M.C.BLACK)
         local items = game:get_active_menu_items()
+        self:draw_rect(92, 58, 136, #items * 6 + 4, M.C.BLACK)
         for i, label in ipairs(items) do
             local is_sel = (i == game.menu_sel)
             self:draw_text(label, 96, 60 + (i - 1) * 6, M.C.WHITE, is_sel and M.C.NORM_BRIGHT or M.C.BLACK)

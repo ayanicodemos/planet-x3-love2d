@@ -1,4 +1,6 @@
--- Planet X3 LÖVE2D Port - Configuration
+-- Planet X3 LÖVE2D Port
+-- "In the beginning the Universe was created. This has made a lot of people very angry
+--  and been widely regarded as a bad move." -- also applies to 16-bit real-mode segmentation.
 function love.conf(t)
     t.identity = "planet_x3_love"
     t.version = "11.4"

@@ -1,6 +1,5 @@
--- Dynamic & Classic 320x200 Pixel-Perfect VGA Renderer for Planet X3 LÖVE2D Port
--- Supports both dynamic widescreen playfield (adapts to window size + zoom)
--- and classic 320x200 DOS mode, plus custom VGA pixel-art mouse cursors.
+-- Renderer for Planet X3 (classic 320x200 + dynamic widescreen TARDIS mode).
+-- Bigger on the inside, still 100% crunchy nearest-neighbor pixels.
 
 local bit = require("bit")
 local band, rshift = bit.band, bit.rshift
@@ -130,6 +129,7 @@ function M.new()
 end
 
 function M:rebuild_cursors()
+    -- Retro sci-fi mouse pointer (would not look out of place on a Colonial Viper HUD)
     self.cursor_arrow = build_cursor_image({
         "KK.........",
         "KWK........",
@@ -146,6 +146,7 @@ function M:rebuild_cursors()
         "......KK...",
     }, { K = 0, k = 0, W = 15, G = 7, B = 13 })
 
+    -- Stay on target... stay on target!
     self.cursor_target = build_cursor_image({
         ".....KWWK....",
         ".....KRWK....",

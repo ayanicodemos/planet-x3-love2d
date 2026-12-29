@@ -1,5 +1,6 @@
--- ZX7 Decompressor in pure Lua (LuaJIT compatible)
--- Ported from Einar Saukas' ZX7 format / src/3rdparty/zx7_8086.s
+-- ZX7 decompressor in LuaJIT.
+-- Honestly feels like folding space with a Guild Navigator, except with Elias gamma codes.
+-- Original format by Einar Saukas, 8086 version in px3_ose/src/3rdparty/zx7_8086.s.
 
 local bit = require("bit")
 local band, bor, lshift, rshift = bit.band, bit.bor, bit.lshift, bit.rshift

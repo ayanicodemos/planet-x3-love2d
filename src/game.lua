@@ -1,5 +1,6 @@
--- Planet X3 Core Engine & Simulation (LÖVE2D Port)
--- Ported from px3_ose/src/maingame/{game.s, builder.s, backgrnd.s, radar.s, menus.s, windows.s, savegame.s, gameover.s}
+-- Planet X3 core simulation & game logic.
+-- The minerals must flow. He who controls the crystals controls Planet X3.
+-- Ported from px3_ose/src/maingame/{game,builder,backgrnd,radar,menus,windows,savegame,gameover}.s
 
 local bit = require("bit")
 local band, bor = bit.band, bit.bor
@@ -210,9 +211,7 @@ function M:get_clock_string()
     return string.format("%02d:%02d:%02d", self.clock_hours, self.clock_minutes, secs)
 end
 
--- =========================================================================
--- MAP LOADING & INITIALIZATION
--- =========================================================================
+-- Map loading & initialization (warning: desert climate may attract sandworms)
 
 function M:start_new_game()
     self:clear_all_units()
@@ -358,9 +357,7 @@ function M:find_map_offset()
     self.map_offs_y = oy
 end
 
--- =========================================================================
--- RESOURCE CHECKING & HELPERS
--- =========================================================================
+-- Resource checking & helpers ("I'm sorry Dave, I'm afraid you don't have enough minerals.")
 
 function M:check_resources(cost_id)
     local cm = COST_MIN[cost_id] or 0
@@ -460,9 +457,7 @@ function M:find_delivery_location(bldg, water_only)
     return nil, nil
 end
 
--- =========================================================================
--- MAIN UPDATE LOOP (18.2 Hz simulation)
--- =========================================================================
+-- Main 18.2 Hz simulation loop (no flux capacitor required)
 
 function M:update(dt)
     if self.state ~= "playing" and self.state ~= "radar" then
@@ -547,9 +542,7 @@ function M:update_unit_counts()
     end
 end
 
--- =========================================================================
--- AI ROUTINES (Ported from backgrnd.s and builder.s)
--- =========================================================================
+-- Unit & building AI routines (definitely not Skynet, probably)
 
 function M:run_unit_ai(u, ai)
     if ai == 1 then -- Power Station
@@ -779,7 +772,7 @@ function M:run_unit_ai(u, ai)
     elseif ai == 20 then -- Large explosion
         self:ai_large_explosion(u)
 
-    elseif ai == 21 then -- Nuclear missile falling
+    elseif ai == 21 then -- Nuclear missile falling ("Nuke the entire site from orbit. It's the only way to be sure.")
         self.unit_timer[u] = 1
         self.unit_gen_a[u] = self.unit_gen_a[u] - 1
         if self.unit_gen_a[u] <= 0 then
@@ -867,7 +860,7 @@ function M:run_unit_ai(u, ai)
         self.unit_gen_c[u] = 0
         self.unit_ai[u] = (self.unit_type[u] == 8) and 43 or 0
 
-    elseif ai == 43 then -- Idle Soldier auto-fire
+    elseif ai == 43 then -- Idle Soldier auto-fire (brave redshirts doing their best)
         self.unit_timer[u] = 18
         self:ai_auto_shoot(u, 64, 195, 4, 4, 8, 0xB7)
     end
@@ -1247,9 +1240,7 @@ function M:ai_protoid_warrior(u, ai)
     end
 end
 
--- =========================================================================
--- SAVE / LOAD (Binary-compatible with DOS SAVEGAME.DAT)
--- =========================================================================
+-- Save / Load (binary-compatible with DOS SAVEGAME.DAT, like a memory crystal from Krypton)
 
 function M:save_game()
     local parts = {}
@@ -1354,9 +1345,7 @@ function M:load_game()
     return true
 end
 
--- =========================================================================
--- UI HELPERS (Menus, Command Window, Credits)
--- =========================================================================
+-- Menus, command panel, and credits
 
 function M:get_active_menu_items()
     if self.state == "intro" then
@@ -1524,9 +1513,7 @@ function M:get_command_lines()
     return {}
 end
 
--- =========================================================================
--- INPUT HANDLING (Keyboard + Full RTS Mouse)
--- =========================================================================
+-- Input handling (keyboard + RTS mouse; please do not press the mouse button in the ESC menu)
 
 function M:start_browse(big_cursor, callback)
     self.browse_mode = true

@@ -1,105 +1,91 @@
-# Planet X3 — LÖVE2D Port
+# Planet X3 (LÖVE2D Port)
 
 <p align="center">
   <strong>English</strong> | <a href="README.pt-BR.md">Português (BR)</a> | <a href="README.ja.md">日本語</a>
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Planet X3 running natively on Linux with LÖVE2D" width="760">
+  <img src="docs/screenshot.png" alt="Planet X3 running on Linux with LÖVE2D" width="760">
 </p>
 
-Play **Planet X3** — the classic retro MS-DOS real-time strategy game created by David Murray (*The 8-Bit Guy*) — right in a modern window on **Linux, Windows, or macOS**, without needing DOSBox!
+Ever wanted to play **Planet X3** (David Murray's awesome MS-DOS RTS) in a normal window on Linux, Windows, or macOS without messing around with DOSBox configs? That's basically why this exists.
 
-This project is a fan-made port of the open-source engine ([`px3_ose`](https://github.com/planet-x3/px3_ose)) rewritten for **[LÖVE (Love2D)](https://love2d.org/)**. It reads your original game files directly, keeps the crisp 1990s VGA pixel art intact, and even synthesizes the classic **AdLib (OPL2)** soundtrack on the fly.
+It's a port of the open-source 8086 engine ([`px3_ose`](https://github.com/planet-x3/px3_ose)) rewritten for **[LÖVE](https://love2d.org/)**. It reads your original game files straight off the disk, keeps the chunky 90s VGA pixels crisp, and even emulates the old AdLib, Tandy, and PC Speaker sound chips in software.
 
-> **Note about game files:** Just like the original open-source engine, this repository only contains the **game engine itself** — it does **not** include the artwork, maps, or music from the commercial release of *Planet X3*. You'll need to copy those files from your own copy of the game (it takes less than a minute — see below!).
-
----
-
-## What's Inside?
-
-- **Dynamic widescreen playfield** — Resize the window or press `F11` for fullscreen to see much more of the map at once! Use the **mouse wheel** to zoom (1×–4×) or toggle between **Dynamic** and **Classic 320×200** in the `ESC` menu.
-- **Full RTS mouse support + custom pixel-art cursor** — Left-click to select units or click command buttons, right-click to move/attack/cancel, and middle-drag to pan the camera — all with a retro VGA pixel-art arrow & targeting reticle.
-- **9 Retro Color Modes** — Switch live at any time (`F2` or via menus) between **VGA 256**, **EGA 16**, **CGA Composite**, **CGA Cyan/Magenta**, **CGA Red/Green/Yellow**, **Hercules Green CRT**, **Amber CRT**, **CGA Monochrome**, and **Grayscale**.
-- **Live audio chip selector** — Switch between **AdLib (OPL2 FM)**, **Tandy (SN76489 PSG)**, and **PC Speaker** right inside the menus, plus the original sound effects.
-- **All maps & climates** — Supports all 14 maps (including the bonus *Six Islands* map), Grassy / Snowy / Desert themes, and horizontal/vertical map mirroring.
-- **Full gameplay** — Build your base, gather minerals, gas, and energy, train units, scan with radar, launch nuclear missiles, and battle the Protoids.
-- **Keyboard + Mouse support** — Every classic MS-DOS shortcut works, plus you can simply click on the map or menus with your mouse.
-- **Compatible saves** — Saves and loads using the same `SAVEGAME.DAT` format as the original DOS version.
+> **Quick legal heads-up:** There are **no** commercial Planet X3 graphics, maps, or music in this repo. Just like `px3_ose`, this is only the engine. You'll need to copy the assets from your own copy of the game (takes about 30 seconds). Don't panic, there's a script for that below.
 
 ---
 
-## How to Play (Step by Step)
+## Stuff it does
 
-### 1. Install LÖVE2D
-You only need [LÖVE](https://love2d.org/) (version 11.4 or newer):
+* **Bigger playfield (Widescreen):** Resize the window or hit `F11` for fullscreen and the map expands to fill the screen (kinda like a TARDIS, bigger on the inside). Scroll the mouse wheel to zoom 1×–4×, or switch back to classic `320×200` in the `ESC` menu if you want the authentic cramped 1990s experience.
+* **Actual mouse support:** Left-click selects units or clicks the command buttons, right-click moves/attacks/cancels, and middle-drag pans the camera. Comes with a custom pixel-art pointer and targeting crosshair so your OS cursor doesn't ruin the vibe.
+* **9 retro color modes:** Hit `F2` anytime (or check the menus) to flip between VGA 256, EGA 16, CGA Composite, CGA Cyan/Magenta, CGA Red/Green/Yellow, Hercules Green (instant Matrix mode), Amber CRT, CGA B&W, and Grayscale.
+* **Switch sound chips live:** Toggle between **AdLib (OPL2 FM)**, **Tandy (SN76489)**, and **PC Speaker** right inside the menus and hear the music change on the spot.
+* **All 14 maps & climates:** Includes Grassy, Snowy, Desert, map mirroring, and the bonus *Six Islands* map.
+* **DOS-compatible saves:** Uses the exact same `SAVEGAME.DAT` format as the original game.
 
-- **Ubuntu / Debian / Linux Mint:**
-  ```bash
-  sudo apt update && sudo apt install love
-  ```
-- **Arch Linux / Manjaro:**
-  ```bash
-  sudo pacman -S love
-  ```
-- **Fedora:**
-  ```bash
-  sudo dnf install love
-  ```
-- **Windows / macOS:** Download the installer from [love2d.org](https://love2d.org/).
+---
 
-### 2. Download this project
+## Getting it running
+
+### 1. Grab LÖVE2D (11.4+)
+* **Ubuntu / Debian / Mint:** `sudo apt update && sudo apt install love`
+* **Arch / Manjaro:** `sudo pacman -S love`
+* **Fedora:** `sudo dnf install love`
+* **Windows / macOS:** Grab it from [love2d.org](https://love2d.org/).
+
+### 2. Clone this repo
 ```bash
 git clone https://github.com/ayanicodemos/planet-x3-love2d.git
 cd planet-x3-love2d
 ```
 
-### 3. Add your Planet X3 game files
-Run the helper script pointing to the folder where your copy of *Planet X3* is located:
+### 3. Copy your Planet X3 files over
+Point the helper script at your `PX3` folder:
 ```bash
 chmod +x setup_assets.sh
 ./setup_assets.sh "/path/to/your/Planet X3/PX3"
 ```
-*(Prefer doing it manually? Check [`assets/README.md`](assets/README.md) for the list of files to copy into `assets/`.)*
+*(If you'd rather copy files by hand, [`assets/README.md`](assets/README.md) has the exact list.)*
 
-### 4. Launch the game!
+### 4. Play!
 ```bash
 love .
 ```
 
 ---
 
-## Quick Controls Guide
+## Controls
 
-| Action | How to do it |
+| What | Keys / Mouse |
 |---|---|
-| **Move unit / Move cursor** | Arrow keys (or click on the map!) |
-| **Select unit or send unit somewhere** | `Enter` (or left-click) |
-| **Switch between your units** | `Tab`, `+`, or `-` |
-| **Switch between your buildings** | `PgDn` / `]` or `PgUp` / `[` |
-| **Save / jump to quick hotkeys** | `Shift + 0–9` to save, `0–9` to jump |
-| **Attack** | `Space` (auto/attack) or `M` (manual aim) |
-| **Builder actions** | `B` Build, `Z` Bulldoze, `P` Pick up, `D` Drop off, `W` Wall, `V` Bridge |
-| **Factory / HQ production** | Select building and press the letter shown on the bottom-right panel |
-| **Radar scans** | Select Radar Station and press `M`, `H`, `T`, or `O` |
-| **Missile Silo** | `B` Build missile, `X`/`Y` (+ `Shift`) aim coordinates, `L` Launch |
-| **Abort current task** | `A` |
-| **Pause / Save / Options Menu** | `ESC` |
-| **Cycle retro color modes** | `F2` (or `COLOR` in menus) |
-| **Fullscreen** | `F11` |
+| Move unit / cursor | Arrow keys |
+| Select unit / click command | Left click or `Enter` |
+| Move unit / attack enemy / cancel | Right click |
+| Pan camera | Middle-click drag |
+| Zoom (in dynamic mode) | Mouse wheel |
+| Cycle units | `Tab`, `+`, `-` |
+| Cycle buildings | `PgDn` (`]`), `PgUp` (`[`) |
+| Hotkeys | `Shift + 0–9` to save, `0–9` to jump |
+| Fire | `Space` (auto) or `M` (manual) |
+| Builder | `B` Build, `Z` Bulldoze, `P` Pickup, `D` Drop, `W` Wall, `V` Bridge |
+| Missile Silo | `B` Build, right-click (or `X`/`Y`) to aim, `L` Launch |
+| Abort task | `A` |
+| Switch color mode | `F2` |
+| Pause / Options | `ESC` |
+| Fullscreen | `F11` |
 
-*Tip: On the title screen, pressing `0`–`9` works as a music jukebox!*
-
----
-
-## Want to Peek Under the Hood?
-
-If you're curious about how an 8086 MS-DOS assembly game was translated into Lua and LÖVE2D, check out [`ARCHITECTURE.md`](ARCHITECTURE.md).
+*Fun fact: pressing `0`–`9` on the title screen turns it into a jukebox.*
 
 ---
+
+## Technical stuff
+
+Curious how 27,000 lines of 8086 DOS assembly ended up in Lua? Check [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Credits & License
 
-- **Original Game & Open-Source Engine (`px3_ose`):** David Murray (8-Bit Productions LLC), Jim Leonard, Alex Semenov (shiru8bit), Benedikt Freisen, and contributors — [github.com/planet-x3/px3_ose](https://github.com/planet-x3/px3_ose).
-- **ZX7 Compression:** Einar Saukas.
-- **License:** GNU General Public License v2.0 or later ([`COPYING`](COPYING)).
+* Original game & `px3_ose` engine by David Murray (8-Bit Productions LLC), Jim Leonard, Alex Semenov (shiru8bit), Benedikt Freisen, and contributors: [github.com/planet-x3/px3_ose](https://github.com/planet-x3/px3_ose).
+* ZX7 compression by Einar Saukas.
+* Licensed under **GPL v2 or later** (see [`COPYING`](COPYING)).

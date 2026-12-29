@@ -1,5 +1,6 @@
--- Auto-generated from px3_ose/src/video/palsluts.s and src/maingame/radar.s
--- Includes 9 selectable retro color modes: VGA, EGA, Tandy, CGA CMY, CGA RGY, CGA Mono, Hercules Green, Amber CRT, Grayscale.
+-- VGA palette, IRGB LUTs, transparency mask, and radar LUT from px3_ose.
+-- Also packs 9 retro color modes, because sometimes you just want your RTS to look like
+-- the Nostromo's MU-TH-UR 6000 terminal at 3 AM.
 local M = {}
 
 -- 0-indexed original 256-color VGA palette
@@ -429,12 +430,12 @@ function M.get_palette(mode)
         elseif mode == "cga_rgy" then
             pal[i] = nearest_color(r, g, b, CGA_RGY)
         elseif mode == "hercules" then
-            -- P1 phosphor green CRT (3-level crisp monochrome for readability)
+            -- P1 phosphor green CRT: "You take the red pill, you stay in VGA..."
             if lum < 0.12 then pal[i] = {0.0, 0.03, 0.0}
             elseif lum < 0.52 then pal[i] = {0.05, 0.52, 0.12}
             else pal[i] = {0.25, 1.0, 0.38} end
         elseif mode == "amber" then
-            -- P3 amber CRT monochrome
+            -- P3 amber CRT: certified Blade Runner spinner dashboard aesthetic
             if lum < 0.12 then pal[i] = {0.03, 0.01, 0.0}
             elseif lum < 0.52 then pal[i] = {0.62, 0.36, 0.0}
             else pal[i] = {1.0, 0.72, 0.12} end

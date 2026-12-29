@@ -1,5 +1,5 @@
--- Asset loader for Planet X3 LÖVE2D Port
--- Loads ZX7-compressed VGA graphics, fonts, maps, tile metadata, mirrors, and maplist.
+-- Loads original Planet X3 assets straight from disk (ZX7 compressed).
+-- If a file is missing, blame the Jawas.
 
 local zx7 = require("src.zx7")
 local palette = require("src.palette")

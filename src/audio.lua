@@ -1,10 +1,7 @@
--- Audio & Music Synthesizer for Planet X3 LÖVE2D Port
--- Supports 3 selectable music modes:
---   1. "adlib"   — AdLib / OPL2 (YM3812) 6-channel 2-operator FM synthesis (A_*.BIN)
---   2. "tandy"   — Tandy / PCjr (SN76489) 3-voice square + 1 noise PSG synthesis (T_*.BIN)
---   3. "speaker" — PC Speaker square-wave synthesis (S_*.BIN)
--- Plus PC Speaker SFX (SOUNDS.BIN).
--- Stream format & register mappings ported from px3_ose/src/audio/soundsys.s (shiru8bit).
+-- Audio & music synth for Planet X3.
+-- Supports AdLib OPL2 (A_*.BIN), Tandy SN76489 (T_*.BIN), and PC Speaker (S_*.BIN + SOUNDS.BIN).
+-- Remember: in space no one can hear you scream, unless you pick PC Speaker at max volume.
+-- Format ported from shiru8bit's soundsys.s in px3_ose.
 
 local bit = require("bit")
 local band, bor, bxor, lshift, rshift = bit.band, bit.bor, bit.bxor, bit.lshift, bit.rshift
@@ -100,9 +97,7 @@ local function read_u16(data, pos)
     return lo + hi * 256
 end
 
--- =========================================================================
--- PC SPEAKER STREAM DECODER (SFX + PC Speaker Music)
--- =========================================================================
+-- PC Speaker stream decoder (beep boop R2-D2 energy)
 
 local function decode_speaker_stream(data, start_off, max_frames)
     local frames = {}
@@ -193,9 +188,7 @@ local function speaker_frames_to_source(frames, gain, looping)
     return src
 end
 
--- =========================================================================
--- ADLIB / OPL2 6-CHANNEL FM SYNTHESIZER (A_*.BIN)
--- =========================================================================
+-- AdLib / OPL2 6-channel FM synth (the good stuff, pure 1991 Sound Blaster vibes)
 
 local function render_adlib_song(raw, master_gain)
     if not raw or #raw < 4 then return nil end
@@ -376,9 +369,7 @@ local function render_adlib_song(raw, master_gain)
     return src
 end
 
--- =========================================================================
--- TANDY / PCJR (SN76489) 4-CHANNEL PSG SYNTHESIZER (T_*.BIN)
--- =========================================================================
+-- Tandy / PCjr SN76489 PSG synth (3 square voices + 1 noisy droid percussion channel)
 
 local function render_tandy_song(raw, master_gain)
     if not raw or #raw < 4 then return nil end
@@ -539,9 +530,7 @@ local function render_tandy_song(raw, master_gain)
     return src
 end
 
--- =========================================================================
--- PC SPEAKER MUSIC SYNTHESIZER (S_*.BIN)
--- =========================================================================
+-- PC Speaker fallback music (basically Vogon poetry for your ears, kept for nostalgia)
 
 local function render_speaker_song(raw, gain)
     if not raw or #raw < 4 then return nil end
@@ -602,9 +591,7 @@ local function render_speaker_song(raw, gain)
     return src
 end
 
--- =========================================================================
--- PUBLIC INTERFACE
--- =========================================================================
+-- Public API
 
 function M.new()
     local self = setmetatable({}, { __index = M })

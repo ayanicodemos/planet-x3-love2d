@@ -1,105 +1,91 @@
-# Planet X3 — Port para LÖVE2D
+# Planet X3 (Port para LÖVE2D)
 
 <p align="center">
   <a href="README.md">English</a> | <strong>Português (BR)</strong> | <a href="README.ja.md">日本語</a>
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Planet X3 rodando nativamente no Linux com LÖVE2D" width="760">
+  <img src="docs/screenshot.png" alt="Planet X3 rodando no Linux com LÖVE2D" width="760">
 </p>
 
-Jogue **Planet X3** — o clássico jogo de estratégia em tempo real (RTS) estilo MS-DOS criado por David Murray (*The 8-Bit Guy*) — direto em uma janela moderna no **Linux, Windows ou macOS**, sem precisar configurar DOSBox!
+Sempre quis jogar **Planet X3** (o clássico RTS de MS-DOS do *The 8-Bit Guy*) numa janela normal no Linux, Windows ou macOS sem ter que ficar brigando com configuração de DOSBox? Foi exatamente pra isso que esse port nasceu.
 
-Este projeto é um port feito a partir da engine open-source ([`px3_ose`](https://github.com/planet-x3/px3_ose)), reescrito para **[LÖVE (Love2D)](https://love2d.org/)**. Ele lê os arquivos originais do jogo diretamente, mantém os gráficos VGA pixelados bem nítidos e ainda sintetiza a trilha sonora clássica de placa de som **AdLib (OPL2)** em tempo real.
+Ele foi portado a partir da engine open-source em Assembly 8086 ([`px3_ose`](https://github.com/planet-x3/px3_ose)) para **[LÖVE (Love2D)](https://love2d.org/)**. Lê os arquivos originais do jogo direto da pasta, mantém o pixel art VGA bem nítido e ainda sintetiza o som de AdLib, Tandy e PC Speaker na hora.
 
-> **Aviso sobre os arquivos do jogo:** Assim como na engine open-source original, este repositório traz **apenas o motor do jogo** — ele **não** inclui as imagens, mapas ou músicas da versão comercial do *Planet X3*. Você só precisa copiar esses arquivos da sua própria cópia do jogo (leva menos de um minuto — veja o passo a passo abaixo!).
-
----
-
-## O que funciona neste port?
-
-- **Área jogável dinâmica (Widescreen)** — Redimensione a janela ou aperte `F11` para ver muito mais do mapa de uma vez! Use a **rodinha do mouse** para dar zoom (1×–4×) ou alterne entre **Dinâmico** e **Clássico 320×200** no menu `ESC`.
-- **Suporte completo a mouse + seta pixel art** — Botão esquerdo seleciona unidades e clica direto nos comandos, botão direito move/ataca/cancela e botão do meio arrasta a câmera — tudo com cursor e mira em pixel art no estilo VGA do jogo.
-- **9 Modos de Cores Retrô** — Troque ao vivo a qualquer momento (`F2` ou nos menus) entre **VGA 256**, **EGA 16**, **CGA Composite**, **CGA Ciano/Magenta**, **CGA Vermelho/Verde/Amarelo**, **Hercules Verde Fósforo**, **Monitor Âmbar**, **CGA Monocromático** e **Escala de Cinza**.
-- **Seletor de som ao vivo** — Troque entre **AdLib (OPL2 FM)**, **Tandy (SN76489)** e **PC Speaker** direto pelos menus, além dos efeitos sonoros originais.
-- **Todos os mapas e climas** — Suporte aos 14 mapas (incluindo o mapa bônus *Six Islands*), temas *Grassy*, *Snowy* e *Desert*, e espelhamento horizontal/vertical.
-- **Gameplay completo** — Construa sua base, colete minerais, gás e energia, fabrique unidades, faça varreduras de radar, lance mísseis nucleares e enfrente os Protoids.
-- **Teclado + Mouse** — Todos os atalhos clássicos do DOS funcionam, e você também pode clicar direto nos menus ou no mapa com o mouse.
-- **Saves compatíveis** — Salva e carrega no mesmo formato `SAVEGAME.DAT` da versão original de MS-DOS.
+> **Aviso rápido sobre os arquivos:** Aqui **não** tem nenhuma arte, mapa ou música da versão comercial do Planet X3. Assim como o `px3_ose`, esse repositório tem só a engine. Você só precisa copiar os arquivos da sua própria cópia do jogo (não entre em pânico, leva uns 30 segundos com o script ali embaixo).
 
 ---
 
-## Como jogar (Passo a passo)
+## O que tem de legal aqui
 
-### 1. Instale o LÖVE2D
-Você só precisa instalar o [LÖVE](https://love2d.org/) (versão 11.4 ou mais recente):
+* **Mapa dinâmico (Widescreen):** Redimensione a janela ou aperte `F11` pra tela cheia e o campo de jogo cresce pra ocupar o espaço todo (tipo uma TARDIS, maior por dentro). A rodinha do mouse ajusta o zoom de 1× até 4×, e se der saudade do jeitão apertado de 1990, dá pra voltar pro modo clássico `320×200` no menu `ESC`.
+* **Mouse de verdade:** Botão esquerdo seleciona unidades e clica direto nos botões de comando, botão direito move/ataca/cancela e botão do meio arrasta a câmera. Até a setinha do mouse e a mira foram feitas em pixel art no estilo do jogo.
+* **9 modos de cores retrô:** Aperte `F2` a qualquer hora (ou mude nos menus) pra testar VGA 256, EGA 16, CGA Composite, CGA Ciano/Magenta, CGA Vermelho/Verde/Amarelo, Hercules Verde (modo Matrix instantâneo), Monitor Âmbar, CGA Preto e Branco e Escala de Cinza.
+* **Troca de placa de som ao vivo:** Dá pra alternar entre **AdLib (OPL2 FM)**, **Tandy (SN76489)** e **PC Speaker** direto nos menus e ouvir a diferença na hora.
+* **Todos os 14 mapas e climas:** Grama, neve, deserto, espelhamento de mapa e até o mapa bônus *Six Islands*.
+* **Save compatível com DOS:** Lê e grava o mesmo `SAVEGAME.DAT` do jogo original.
 
-- **Ubuntu / Debian / Linux Mint:**
-  ```bash
-  sudo apt update && sudo apt install love
-  ```
-- **Arch Linux / Manjaro:**
-  ```bash
-  sudo pacman -S love
-  ```
-- **Fedora:**
-  ```bash
-  sudo dnf install love
-  ```
-- **Windows / macOS:** Baixe o instalador em [love2d.org](https://love2d.org/).
+---
 
-### 2. Baixe este projeto
+## Como rodar
+
+### 1. Instale o LÖVE2D (11.4+)
+* **Ubuntu / Debian / Mint:** `sudo apt update && sudo apt install love`
+* **Arch / Manjaro:** `sudo pacman -S love`
+* **Fedora:** `sudo dnf install love`
+* **Windows / macOS:** Baixe em [love2d.org](https://love2d.org/).
+
+### 2. Baixe o projeto
 ```bash
 git clone https://github.com/ayanicodemos/planet-x3-love2d.git
 cd planet-x3-love2d
 ```
 
 ### 3. Copie os arquivos do seu Planet X3
-Rode o script auxiliar apontando para a pasta onde está a sua cópia do *Planet X3*:
+Aponte o script pra pasta `PX3` do seu jogo:
 ```bash
 chmod +x setup_assets.sh
 ./setup_assets.sh "/caminho/para/seu/Planet X3/PX3"
 ```
-*(Se preferir copiar manualmente, veja a lista de arquivos em [`assets/README.md`](assets/README.md).)*
+*(Se preferir fazer na mão, a lista certinha está em [`assets/README.md`](assets/README.md).)*
 
-### 4. Abra o jogo!
+### 4. Só jogar!
 ```bash
 love .
 ```
 
 ---
 
-## Guia rápido de controles
+## Controles
 
-| O que você quer fazer | Como fazer |
+| Ação | Tecla / Mouse |
 |---|---|
-| **Mover unidade / cursor** | Setas do teclado (ou clique direto no mapa!) |
-| **Selecionar ou mandar uma unidade** | `Enter` (ou clique esquerdo do mouse) |
-| **Alternar entre suas unidades** | `Tab`, `+` ou `-` |
-| **Alternar entre suas construções** | `PgDn` / `]` ou `PgUp` / `[` |
-| **Atalhos rápidos** | `Shift + 0–9` para salvar, `0–9` para ir até a unidade |
-| **Atacar** | `Espaço` (ataque automático) ou `M` (mira manual) |
-| **Ações do Builder** | `B` Construir, `Z` Demolir, `P` Pegar, `D` Soltar, `W` Muro, `V` Ponte |
-| **Produzir unidades (Fábrica / HQ)** | Selecione o prédio e aperte a letra indicada no canto inferior direito |
-| **Varredura de Radar** | Selecione o Radar e aperte `M`, `H`, `T` ou `O` |
-| **Silo de Míssil** | `B` Montar míssil, `X`/`Y` (+ `Shift`) ajustar alvo, `L` Lançar |
-| **Cancelar tarefa atual** | `A` |
-| **Menu de Pausa / Salvar / Opções** | `ESC` |
-| **Trocar modo de cores retrô** | `F2` (ou `COLOR` nos menus) |
-| **Tela cheia** | `F11` |
+| Mover unidade / cursor | Setas |
+| Selecionar unidade / clicar comando | Botão esquerdo ou `Enter` |
+| Mover / atacar inimigo / cancelar | Botão direito |
+| Arrastar câmera | Arrastar com botão do meio |
+| Zoom (no modo dinâmico) | Rodinha do mouse |
+| Trocar de unidade | `Tab`, `+`, `-` |
+| Trocar de prédio | `PgDn` (`]`), `PgUp` (`[`) |
+| Atalhos rápidos | `Shift + 0–9` salva, `0–9` pula |
+| Atirar | `Espaço` (auto) ou `M` (manual) |
+| Builder | `B` Construir, `Z` Demolir, `P` Pegar, `D` Soltar, `W` Muro, `V` Ponte |
+| Silo de Míssil | `B` Montar, botão direito (ou `X`/`Y`) mirar, `L` Lançar |
+| Cancelar tarefa | `A` |
+| Trocar modo de cores | `F2` |
+| Menu / Pausa | `ESC` |
+| Tela cheia | `F11` |
 
-*Dica: Na tela inicial, as teclas `0` a `9` funcionam como jukebox para ouvir as músicas do jogo!*
-
----
-
-## Curiosidade técnica
-
-Se você quiser saber como uma engine escrita em Assembly 8086 para MS-DOS foi portada para Lua e LÖVE2D, dê uma olhada em [`ARCHITECTURE.md`](ARCHITECTURE.md).
+*Curiosidade: apertar `0` a `9` na tela inicial funciona como jukebox pra ouvir a trilha!*
 
 ---
+
+## Por baixo dos panos
+
+Se bater curiosidade de como 27 mil linhas de Assembly 8086 viraram Lua, dá uma olhada em [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Créditos e Licença
 
-- **Jogo original e engine open-source (`px3_ose`):** David Murray (8-Bit Productions LLC), Jim Leonard, Alex Semenov (shiru8bit), Benedikt Freisen e contribuidores — [github.com/planet-x3/px3_ose](https://github.com/planet-x3/px3_ose).
-- **Compressão ZX7:** Einar Saukas.
-- **Licença:** GNU General Public License v2.0 ou posterior ([`COPYING`](COPYING)).
+* Jogo original e engine `px3_ose`: David Murray (8-Bit Productions LLC), Jim Leonard, Alex Semenov (shiru8bit), Benedikt Freisen e contribuidores — [github.com/planet-x3/px3_ose](https://github.com/planet-x3/px3_ose).
+* Compressão ZX7: Einar Saukas.
+* Licença: **GPL v2 ou posterior** (veja [`COPYING`](COPYING)).

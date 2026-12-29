@@ -1,5 +1,5 @@
--- Planet X3 LÖVE2D Port - Entry Point
--- Run with: love px3_love
+-- Planet X3 LÖVE2D Port
+-- Engage! (Make it so, Number One.)
 
 local Renderer = require("src.renderer")
 local Audio    = require("src.audio")
@@ -32,6 +32,7 @@ function love.keypressed(key)
         love.window.setFullscreen(not love.window.getFullscreen())
         return
     elseif key == "f2" then
+        -- Enter the Matrix (or CGA cyan/magenta, which is arguably worse for your eyes)
         renderer:cycle_color_mode()
         audio:play_sfx(7)
         return

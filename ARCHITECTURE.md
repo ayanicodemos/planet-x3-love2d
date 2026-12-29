@@ -70,14 +70,14 @@ Each simulation tick decrements `unit_timer[u]` for active units; when it reache
 
 ---
 
-## 4. Audio Synthesis (AdLib OPL2 + Tandy SN76489 + PC Speaker)
+## 4. Audio Synthesis (Win95 OPL3, MSX MoonSound, AdLib OPL2, Tandy SN76489, PC Speaker)
 
-`src/audio.lua` decodes shiru8bit's compact stream format (`A_*.BIN`, `T_*.BIN`, `S_*.BIN`, and `SOUNDS.BIN` from `src/audio/soundsys.s`) with live switching from the menus:
-- **AdLib / OPL2 (`A_*.BIN`, default):** 6-channel 2-operator FM synthesizer matching `ssy_adlib_update`:
-  - Decodes shared 36-byte virtual register writes (`$D8..$FB`) for modulator/carrier frequency multipliers, modulator total level, feedback/algorithm (`FM` vs `Additive`), and all 4 OPL2 waveforms (`sine`, `half-sine`, `abs-sine`, `quarter-sine`).
-  - Converts 16-bit OPL2 `F-Number` + `Block` values via `fnum * 49716 / 2^(20 - block)` Hz and 0.75 dB/step attenuation tables into 22,050 Hz 16-bit PCM `SoundData`.
-- **Tandy / PCjr (`T_*.BIN`):** 4-channel SN76489 PSG synthesizer (3 square-wave tone channels using `3579545 / (32 * N)` Hz and 2 dB/step attenuation + 15-bit LFSR white/periodic noise channel).
-- **PC Speaker (`SOUNDS.BIN` SFX + `S_*.BIN`):** Converts 16-bit PIT divisors via `1193182 / period` Hz into square-wave PCM `SoundData`.
+`src/audio.lua` decodes shiru8bit's compact stream format (`A_*.BIN`, `T_*.BIN`, `S_*.BIN`, and `SOUNDS.BIN` from `src/audio/soundsys.s`) with 5 live-selectable profiles:
+- **Win95 (`A_*.BIN`, default):** Stereo Sound Blaster 16 / OPL3-inspired renderer — pans the 6 FM channels across L/R, layers a subtle 4-op style detuned carrier voice, and applies a gentle analog output low-pass filter.
+- **MSX (`A_*.BIN`):** Stereo MoonSound / OPL4-inspired renderer — adds sub-octave bass reinforcement, crystalline 2× harmonic shimmer on melodic channels, and a cross-coupled stereo spatial reverb.
+- **AdLib / OPL2 (`A_*.BIN`):** Authentic mono 6-channel 2-operator YM3812 FM synthesizer (`fnum * 49716 / 2^(20 - block)` Hz, 4 OPL2 waveforms, 0.75 dB/step attenuation).
+- **Tandy / PCjr (`T_*.BIN`):** 4-channel SN76489 PSG synthesizer (3 square-wave tone channels + 15-bit LFSR white/periodic noise channel).
+- **PC Speaker (`SOUNDS.BIN` SFX + `S_*.BIN`):** 16-bit PIT square-wave PCM synthesizer.
 
 ---
 

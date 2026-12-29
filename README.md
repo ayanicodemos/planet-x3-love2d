@@ -21,7 +21,7 @@ It's a port of the open-source 8086 engine ([`px3_ose`](https://github.com/plane
 * **Bigger playfield (Widescreen):** Resize the window or hit `F11` for fullscreen and the map expands to fill the screen (kinda like a TARDIS, bigger on the inside). Scroll the mouse wheel to zoom 1×–4×, or switch back to classic `320×200` in the `ESC` menu if you want the authentic cramped 1990s experience.
 * **Actual mouse support:** Left-click selects units or clicks the command buttons, right-click moves/attacks/cancels, and middle-drag pans the camera. Comes with a custom pixel-art pointer and targeting crosshair so your OS cursor doesn't ruin the vibe.
 * **9 retro color modes:** Hit `F2` anytime (or check the menus) to flip between VGA 256, EGA 16, CGA Composite, CGA Cyan/Magenta, CGA Red/Green/Yellow, Hercules Green (instant Matrix mode), Amber CRT, CGA B&W, and Grayscale.
-* **Switch sound chips live:** Toggle between **AdLib (OPL2 FM)**, **Tandy (SN76489)**, and **PC Speaker** right inside the menus and hear the music change on the spot.
+* **Switch sound chips live:** Toggle between **Win95 Sound** (stereo Sound Blaster 16 / OPL3-style), **MSX Sound** (MoonSound / OPL4-style stereo with harmonic shimmer & reverb), **AdLib (OPL2)**, **Tandy (SN76489)**, and **PC Speaker** right inside the menus and hear the music change on the spot.
 * **All 14 maps & climates:** Includes Grassy, Snowy, Desert, map mirroring, and the bonus *Six Islands* map.
 * **DOS-compatible saves:** Uses the exact same `SAVEGAME.DAT` format as the original game.
 

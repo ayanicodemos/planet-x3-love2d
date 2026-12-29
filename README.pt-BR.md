@@ -21,7 +21,7 @@ Ele foi portado a partir da engine open-source em Assembly 8086 ([`px3_ose`](htt
 * **Mapa dinâmico (Widescreen):** Redimensione a janela ou aperte `F11` pra tela cheia e o campo de jogo cresce pra ocupar o espaço todo (tipo uma TARDIS, maior por dentro). A rodinha do mouse ajusta o zoom de 1× até 4×, e se der saudade do jeitão apertado de 1990, dá pra voltar pro modo clássico `320×200` no menu `ESC`.
 * **Mouse de verdade:** Botão esquerdo seleciona unidades e clica direto nos botões de comando, botão direito move/ataca/cancela e botão do meio arrasta a câmera. Até a setinha do mouse e a mira foram feitas em pixel art no estilo do jogo.
 * **9 modos de cores retrô:** Aperte `F2` a qualquer hora (ou mude nos menus) pra testar VGA 256, EGA 16, CGA Composite, CGA Ciano/Magenta, CGA Vermelho/Verde/Amarelo, Hercules Verde (modo Matrix instantâneo), Monitor Âmbar, CGA Preto e Branco e Escala de Cinza.
-* **Troca de placa de som ao vivo:** Dá pra alternar entre **AdLib (OPL2 FM)**, **Tandy (SN76489)** e **PC Speaker** direto nos menus e ouvir a diferença na hora.
+* **Troca de placa de som ao vivo:** Dá pra alternar entre **Win95 Sound** (estéreo encorpado estilo Sound Blaster 16 / OPL3), **MSX Sound** (estilo MoonSound / OPL4 com brilho harmônico e reverb espacial), **AdLib (OPL2)**, **Tandy (SN76489)** e **PC Speaker** direto nos menus e ouvir a diferença na hora.
 * **Todos os 14 mapas e climas:** Grama, neve, deserto, espelhamento de mapa e até o mapa bônus *Six Islands*.
 * **Save compatível com DOS:** Lê e grava o mesmo `SAVEGAME.DAT` do jogo original.
 

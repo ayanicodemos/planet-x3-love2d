@@ -1,5 +1,10 @@
 -- Audio & music synth for Planet X3.
--- Supports AdLib OPL2 (A_*.BIN), Tandy SN76489 (T_*.BIN), and PC Speaker (S_*.BIN + SOUNDS.BIN).
+-- Supports 5 live-selectable modes:
+--   WIN95   : Sound Blaster 16 / OPL3-style stereo FM with 4-op detune & warm DAC filter (A_*.BIN)
+--   MSX     : MoonSound / OPL4-style stereo FM with harmonic shimmer & spatial reverb (A_*.BIN)
+--   ADLIB   : Authentic mono OPL2 YM3812 FM (A_*.BIN)
+--   TANDY   : 4-channel SN76489 PSG (3 square + 1 LFSR noise, T_*.BIN)
+--   SPEAKER : Classic 1-bit PC Speaker (S_*.BIN + SOUNDS.BIN)
 -- Remember: in space no one can hear you scream, unless you pick PC Speaker at max volume.
 -- Format ported from shiru8bit's soundsys.s in px3_ose.
 
@@ -18,8 +23,10 @@ local PIT_CLOCK = 1193182.0
 local OPL_CLOCK = 49716.0
 local PSG_CLOCK = 3579545.0
 
-M.MODES = { "adlib", "tandy", "speaker" }
+M.MODES = { "win95", "msx", "adlib", "tandy", "speaker" }
 M.MODE_LABELS = {
+    win95   = "WIN95  ",
+    msx     = "MSX    ",
     adlib   = "ADLIB  ",
     tandy   = "TANDY  ",
     speaker = "SPEAKER",
@@ -39,6 +46,8 @@ local TRACK_SUFFIXES = {
 }
 
 local MODE_PREFIX = {
+    win95   = "A",
+    msx     = "A",
     adlib   = "A",
     tandy   = "T",
     speaker = "S",
@@ -188,12 +197,12 @@ local function speaker_frames_to_source(frames, gain, looping)
     return src
 end
 
--- AdLib / OPL2 6-channel FM synth (the good stuff, pure 1991 Sound Blaster vibes)
+-- Shared OPL2/FM stream parser (used by ADLIB, WIN95, and MSX modes)
 
-local function render_adlib_song(raw, master_gain)
-    if not raw or #raw < 4 then return nil end
+local function parse_adlib_snapshots(raw)
+    if not raw or #raw < 4 then return nil, 0 end
     local num_ch = sbyte(raw, 2) or 0
-    if num_ch <= 0 or num_ch > 6 then return nil end
+    if num_ch <= 0 or num_ch > 6 then return nil, 0 end
 
     local dlen = #raw
     local max_frames = floor(TICK_HZ * 90)
@@ -206,7 +215,6 @@ local function render_adlib_song(raw, master_gain)
         chs[c] = {
             ptr = off + 1, ret_ptr = 0, prev_ref = 0,
             wait = 0, done = false, vol = 0, pitch2 = 0,
-            mod_phase = 0.0, car_phase = 0.0, fb1 = 0.0, fb2 = 0.0, env = 0.0,
         }
     end
 
@@ -279,18 +287,59 @@ local function render_adlib_song(raw, master_gain)
         frame_snapshots[nframes] = snap
     end
 
-    if nframes == 0 then return nil end
+    return frame_snapshots, num_ch
+end
+
+-- AdLib / OPL2 mono, WIN95 (SB16 OPL3 Stereo), and MSX (MoonSound OPL4-style Stereo)
+
+local PAN_WIN95 = { 0.0, -0.45, 0.45, -0.25, 0.25, 0.0 }
+local PAN_MSX   = { 0.0, -0.60, 0.60, -0.35, 0.35, 0.0 }
+
+local function render_fm_song(raw, master_gain, profile)
+    local frame_snapshots, num_ch = parse_adlib_snapshots(raw)
+    if not frame_snapshots or #frame_snapshots == 0 then return nil end
+
+    local nframes = #frame_snapshots
+    local is_stereo = (profile == "win95" or profile == "msx")
+    local is_win95  = (profile == "win95")
+    local is_msx    = (profile == "msx")
 
     local total_samples = nframes * SAMPLES_PER_TICK
-    local sd = love.sound.newSoundData(total_samples, SAMPLE_RATE, 16, 1)
-    local sample_idx = 0
+    local sd = love.sound.newSoundData(total_samples, SAMPLE_RATE, 16, is_stereo and 2 or 1)
     local scale_ch = master_gain / 3.2
     local inv_sr = 1.0 / SAMPLE_RATE
     local rad_to_idx = WAVE_SIZE / (2.0 * pi)
+    local sine_wave = OPL_WAVES[0]
+
+    local chs = {}
+    for c = 1, num_ch do
+        local pan = is_msx and (PAN_MSX[c] or 0) or (is_win95 and (PAN_WIN95[c] or 0) or 0)
+        chs[c] = {
+            mod_phase = 0.0, car_phase = 0.0,
+            detune_phase = 0.0, harm_phase = 0.0,
+            fb1 = 0.0, fb2 = 0.0, env = 0.0,
+            pan_l = (1.0 - pan) * 0.5,
+            pan_r = (1.0 + pan) * 0.5,
+        }
+    end
+
+    -- SB16 analog output low-pass state (WIN95)
+    local lp_l, lp_r = 0.0, 0.0
+
+    -- Short spatial stereo reverb delay lines (MSX / MoonSound vibe)
+    local del_l_len, del_r_len = 926, 1477 -- ~42ms & ~67ms at 22050 Hz
+    local del_l, del_r = {}, {}
+    local del_li, del_ri = 0, 0
+    if is_msx then
+        for i = 0, del_l_len - 1 do del_l[i] = 0.0 end
+        for i = 0, del_r_len - 1 do del_r[i] = 0.0 end
+    end
+
+    local sample_idx = 0
 
     for f = 1, nframes do
         local snap = frame_snapshots[f]
-        local c_freq, c_mstep, c_cstep, c_mgain = {}, {}, {}, {}
+        local c_freq, c_mstep, c_cstep, c_dstep, c_hstep, c_mgain = {}, {}, {}, {}, {}, {}
         local c_target_gain, c_fb, c_additive, c_mwave, c_cwave = {}, {}, {}, {}, {}
 
         for c = 1, num_ch do
@@ -311,6 +360,9 @@ local function render_adlib_song(raw, master_gain)
                 c_freq[c] = freq
                 c_mstep[c] = freq * mmult * inv_sr * WAVE_SIZE
                 c_cstep[c] = freq * cmult * inv_sr * WAVE_SIZE
+                c_dstep[c] = c_cstep[c] * 1.0028 -- OPL3 4-op style gentle chorus detune
+                -- MSX harmonic layer: sub-octave punch on bass, crystalline 2x shimmer on leads
+                c_hstep[c] = (freq < 180) and (freq * 0.5 * inv_sr * WAVE_SIZE) or (freq * 2.0 * inv_sr * WAVE_SIZE)
                 c_mgain[c] = OPL_TL_GAIN[mtl] * (additive and 1.0 or (4.0 * pi))
                 c_target_gain[c] = keyon and OPL_TL_GAIN[ADLIB_VOL_TL[vol]] or (OPL_TL_GAIN[ADLIB_VOL_TL[vol]] * 0.5)
                 c_fb[c] = OPL_FB_SCALE[fb_idx]
@@ -324,7 +376,7 @@ local function render_adlib_song(raw, master_gain)
         end
 
         for _ = 1, SAMPLES_PER_TICK do
-            local mix = 0.0
+            local mix_l, mix_r = 0.0, 0.0
             for c = 1, num_ch do
                 local ch = chs[c]
                 local tgt = c_target_gain[c]
@@ -353,13 +405,62 @@ local function render_adlib_song(raw, master_gain)
                         local cidx = band(floor(cp + mod_out * c_mgain[c] * rad_to_idx), WAVE_MASK)
                         out = cw[cidx] * ch.env
                     end
-                    mix = mix + out
+
+                    if is_win95 then
+                        -- Blend subtle 4-op detuned voice for classic Sound Blaster 16 thickness
+                        local dp = ch.detune_phase + c_dstep[c]
+                        if dp >= WAVE_SIZE then dp = dp - WAVE_SIZE end
+                        ch.detune_phase = dp
+                        local d_out = cw[band(floor(dp + mod_out * c_mgain[c] * 0.55 * rad_to_idx), WAVE_MASK)] * ch.env
+                        out = out * 0.78 + d_out * 0.30
+                        mix_l = mix_l + out * ch.pan_l * 1.45
+                        mix_r = mix_r + out * ch.pan_r * 1.45
+                    elseif is_msx then
+                        -- Blend MoonSound-inspired harmonic layer (sub-bass / crystalline shimmer)
+                        local hp = ch.harm_phase + c_hstep[c]
+                        if hp >= WAVE_SIZE then hp = hp - WAVE_SIZE end
+                        ch.harm_phase = hp
+                        local h_amt = (c_freq[c] < 180) and 0.32 or 0.22
+                        local h_out = sine_wave[band(floor(hp), WAVE_MASK)] * ch.env * h_amt
+                        out = out * 0.80 + h_out
+                        mix_l = mix_l + out * ch.pan_l * 1.45
+                        mix_r = mix_r + out * ch.pan_r * 1.45
+                    else
+                        mix_l = mix_l + out
+                    end
                 end
             end
 
-            local sample = mix * scale_ch
-            if sample > 0.95 then sample = 0.95 elseif sample < -0.95 then sample = -0.95 end
-            sd:setSample(sample_idx, sample)
+            if is_stereo then
+                local sl = mix_l * scale_ch
+                local sr = mix_r * scale_ch
+
+                if is_win95 then
+                    -- Gentle SB16 analog warmth low-pass filter
+                    lp_l = lp_l + (sl - lp_l) * 0.68
+                    lp_r = lp_r + (sr - lp_r) * 0.68
+                    sl, sr = lp_l, lp_r
+                elseif is_msx then
+                    -- Cross-coupled stereo spatial reverb
+                    local rl = del_l[del_li]
+                    local rr = del_r[del_ri]
+                    del_l[del_li] = sl + rr * 0.25
+                    del_r[del_ri] = sr + rl * 0.25
+                    del_li = (del_li + 1) % del_l_len
+                    del_ri = (del_ri + 1) % del_r_len
+                    sl = sl * 0.86 + rl * 0.28
+                    sr = sr * 0.86 + rr * 0.28
+                end
+
+                if sl > 0.95 then sl = 0.95 elseif sl < -0.95 then sl = -0.95 end
+                if sr > 0.95 then sr = 0.95 elseif sr < -0.95 then sr = -0.95 end
+                sd:setSample(sample_idx, 1, sl)
+                sd:setSample(sample_idx, 2, sr)
+            else
+                local sample = mix_l * scale_ch
+                if sample > 0.95 then sample = 0.95 elseif sample < -0.95 then sample = -0.95 end
+                sd:setSample(sample_idx, sample)
+            end
             sample_idx = sample_idx + 1
         end
     end
@@ -378,14 +479,14 @@ local function render_tandy_song(raw, master_gain)
 
     local dlen = #raw
     local max_frames = floor(TICK_HZ * 90)
-    local noise_reg = 0xE4 -- default white noise
+    local noise_reg = 0xE4
 
     local chs = {}
     for c = 1, num_ch do
         local off = read_u16(raw, 3 + (c - 1) * 2)
         chs[c] = {
             ptr = off + 1, ret_ptr = 0, prev_ref = 0,
-            wait = 0, done = false, vol = 15, pitch2 = 0, -- SN76489: 15 = silent
+            wait = 0, done = false, vol = 15, pitch2 = 0,
         }
     end
 
@@ -458,7 +559,7 @@ local function render_tandy_song(raw, master_gain)
     local total_samples = nframes * SAMPLES_PER_TICK
     local sd = love.sound.newSoundData(total_samples, SAMPLE_RATE, 16, 1)
     local phases = { 0, 0, 0, 0 }
-    local lfsr = 0x4000 -- 15-bit SN76489 noise LFSR
+    local lfsr = 0x4000
     local ch_gain = master_gain / 3.5
     local sample_idx = 0
 
@@ -484,7 +585,6 @@ local function render_tandy_song(raw, master_gain)
             end
         end
 
-        -- Channel 4: Noise
         local white_noise = true
         if num_ch >= 4 and snap[4] then
             local atten = band(snap[4][1], 0x0F)
@@ -595,11 +695,11 @@ end
 
 function M.new()
     local self = setmetatable({}, { __index = M })
-    self.mode = "adlib" -- "adlib", "tandy", "speaker"
+    self.mode = "win95" -- Default: Sound Blaster 16 / OPL3 Stereo ("win95", "msx", "adlib", "tandy", "speaker")
     self.music_on = true
     self.sfx_on = true
     self.sfx_sources = {}
-    self.music_cache = { adlib = {}, tandy = {}, speaker = {} }
+    self.music_cache = { win95 = {}, msx = {}, adlib = {}, tandy = {}, speaker = {} }
     self.current_music = nil
     self.current_track = -1
 
@@ -621,7 +721,7 @@ function M.new()
 end
 
 function M:get_mode_label()
-    return M.MODE_LABELS[self.mode] or "ADLIB  "
+    return M.MODE_LABELS[self.mode] or "WIN95  "
 end
 
 function M:cycle_mode()
@@ -654,8 +754,8 @@ local function load_and_render(mode, track_id)
     local ok, raw = pcall(assets.load_raw_zx7, fname)
     if not ok or not raw then return nil end
 
-    if mode == "adlib" then
-        return render_adlib_song(raw, 0.45)
+    if mode == "win95" or mode == "msx" or mode == "adlib" then
+        return render_fm_song(raw, 0.45, mode)
     elseif mode == "tandy" then
         return render_tandy_song(raw, 0.30)
     else
@@ -675,7 +775,6 @@ function M:play_music(track_id)
     local src = cache[track_id]
     if src == nil then
         src = load_and_render(self.mode, track_id)
-        -- Fallback order if requested mode's asset is missing
         if not src then
             for _, fallback in ipairs(M.MODES) do
                 if fallback ~= self.mode then

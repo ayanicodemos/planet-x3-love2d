@@ -137,7 +137,7 @@ function M.new()
 
     self.tilesets = {}
     self.radar_data = love.image.newImageData(256, 128)
-    self.radar_img = love.image.newImage(self.radar_data)
+    self.radar_img = love.graphics.newImage(self.radar_data)
     self.radar_img:setFilter("nearest", "nearest")
 
     -- Dynamic layout state (updated every frame)

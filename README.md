@@ -20,6 +20,7 @@ This project is a fan-made port of the open-source engine ([`px3_ose`](https://g
 
 - **Dynamic widescreen playfield** — Resize the window or press `F11` for fullscreen to see much more of the map at once! Use the **mouse wheel** to zoom (1×–4×) or toggle between **Dynamic** and **Classic 320×200** in the `ESC` menu.
 - **Full RTS mouse support + custom pixel-art cursor** — Left-click to select units or click command buttons, right-click to move/attack/cancel, and middle-drag to pan the camera — all with a retro VGA pixel-art arrow & targeting reticle.
+- **9 Retro Color Modes** — Switch live at any time (`F2` or via menus) between **VGA 256**, **EGA 16**, **CGA Composite**, **CGA Cyan/Magenta**, **CGA Red/Green/Yellow**, **Hercules Green CRT**, **Amber CRT**, **CGA Monochrome**, and **Grayscale**.
 - **Live audio chip selector** — Switch between **AdLib (OPL2 FM)**, **Tandy (SN76489 PSG)**, and **PC Speaker** right inside the menus, plus the original sound effects.
 - **All maps & climates** — Supports all 14 maps (including the bonus *Six Islands* map), Grassy / Snowy / Desert themes, and horizontal/vertical map mirroring.
 - **Full gameplay** — Build your base, gather minerals, gas, and energy, train units, scan with radar, launch nuclear missiles, and battle the Protoids.
@@ -84,6 +85,7 @@ love .
 | **Missile Silo** | `B` Build missile, `X`/`Y` (+ `Shift`) aim coordinates, `L` Launch |
 | **Abort current task** | `A` |
 | **Pause / Save / Options Menu** | `ESC` |
+| **Cycle retro color modes** | `F2` (or `COLOR` in menus) |
 | **Fullscreen** | `F11` |
 
 *Tip: On the title screen, pressing `0`–`9` works as a music jukebox!*

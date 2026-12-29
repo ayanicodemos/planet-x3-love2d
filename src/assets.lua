@@ -26,15 +26,20 @@ local function read_file(name)
     return data
 end
 
+local raw_zx7_cache = {}
+
 local function read_zx7(name)
-    return zx7.decompress(read_file(name))
+    if not raw_zx7_cache[name] then
+        raw_zx7_cache[name] = zx7.decompress(read_file(name))
+    end
+    return raw_zx7_cache[name]
 end
 
---- Convert raw 320x200 indexed VGA buffer to a LÖVE Image.
+--- Convert raw 320x200 indexed VGA buffer to a LÖVE Image using the active color palette.
 function M.load_screen_image(filename)
     local raw = read_zx7(filename)
     local imgdata = love.image.newImageData(320, 200)
-    local pal = palette.VGA
+    local pal = palette.ACTIVE
     local len = #raw
     imgdata:mapPixel(function(x, y)
         local idx = y * 320 + x + 1
@@ -68,7 +73,7 @@ function M.load_tileset(set_num)
     local fname = format("TILE%d.VGA", set_num)
     local raw = read_zx7(fname)
     local len = #raw
-    local pal = palette.VGA
+    local pal = palette.ACTIVE
     local trans_tbl = palette.TRANSPARENCY
 
     -- Create a 16x16 grid of 16x16 tiles = 256x256 atlas (opaque & transparent versions)

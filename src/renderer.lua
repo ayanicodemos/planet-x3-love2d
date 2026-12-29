@@ -33,22 +33,23 @@ M.C = {
 }
 
 local function set_pal_color(idx, alpha)
-    local c = palette.VGA[idx] or palette.VGA[0]
+    local c = palette.ACTIVE[idx] or palette.ACTIVE[0]
     love.graphics.setColor(c[1], c[2], c[3], alpha or 1)
 end
 
---- Build a pixel-art cursor image from an ASCII pattern using VGA palette indices.
+--- Build a pixel-art cursor image from an ASCII pattern using active palette indices.
 local function build_cursor_image(pattern, color_map)
     local h = #pattern
     local w = #pattern[1]
     local id = love.image.newImageData(w, h)
+    local pal = palette.ACTIVE
     for y = 1, h do
         local row = pattern[y]
         for x = 1, w do
             local ch = row:sub(x, x)
             local col_idx = color_map[ch]
             if col_idx ~= nil then
-                local c = palette.VGA[col_idx] or palette.VGA[0]
+                local c = pal[col_idx] or pal[0]
                 id:setPixel(x - 1, y - 1, c[1], c[2], c[3], 1)
             else
                 id:setPixel(x - 1, y - 1, 0, 0, 0, 0)
@@ -100,40 +101,11 @@ function M.new()
         self.font_quads[i + 32] = love.graphics.newQuad(i * 8, 0, 8, 5, 61 * 8, 5)
     end
 
-    -- Custom VGA pixel-art mouse cursors
-    -- 1. Retro sci-fi metallic arrow (hotspot 0, 0)
-    self.cursor_arrow = build_cursor_image({
-        "KK.........",
-        "KWK........",
-        "KWWK.......",
-        "KWGWK......",
-        "KWBGGK.....",
-        "KWWBGGK....",
-        "KWGGGGGk...",
-        "KWGWGGGK...",
-        "KWWKKKKK...",
-        "KWK.KGGK...",
-        "KK...KGGK..",
-        ".....KGGK..",
-        "......KK...",
-    }, { K = 0, k = 0, W = 15, G = 7, B = 13 })
+    self.color_mode = "vga"
+    palette.set_mode(self.color_mode)
 
-    -- 2. Sci-fi targeting crosshair (hotspot 6, 6)
-    self.cursor_target = build_cursor_image({
-        ".....KWWK....",
-        ".....KRWK....",
-        ".....KRYK....",
-        "......KK.....",
-        ".............",
-        "KKKK.....KKKK",
-        "WRYK..Y..KYRW",
-        "KKKK.....KKKK",
-        ".............",
-        "......KK.....",
-        ".....KRYK....",
-        ".....KRWK....",
-        ".....KWWK....",
-    }, { K = 0, W = 15, R = 9, Y = 10 })
+    -- Custom VGA pixel-art mouse cursors (rebuilt when color mode changes)
+    self:rebuild_cursors()
 
     self.tilesets = {}
     self.radar_data = love.image.newImageData(256, 128)
@@ -155,6 +127,65 @@ function M.new()
     self.view_scale = 1
 
     return self
+end
+
+function M:rebuild_cursors()
+    self.cursor_arrow = build_cursor_image({
+        "KK.........",
+        "KWK........",
+        "KWWK.......",
+        "KWGWK......",
+        "KWBGGK.....",
+        "KWWBGGK....",
+        "KWGGGGGk...",
+        "KWGWGGGK...",
+        "KWWKKKKK...",
+        "KWK.KGGK...",
+        "KK...KGGK..",
+        ".....KGGK..",
+        "......KK...",
+    }, { K = 0, k = 0, W = 15, G = 7, B = 13 })
+
+    self.cursor_target = build_cursor_image({
+        ".....KWWK....",
+        ".....KRWK....",
+        ".....KRYK....",
+        "......KK.....",
+        ".............",
+        "KKKK.....KKKK",
+        "WRYK..Y..KYRW",
+        "KKKK.....KKKK",
+        ".............",
+        "......KK.....",
+        ".....KRYK....",
+        ".....KRWK....",
+        ".....KWWK....",
+    }, { K = 0, W = 15, R = 9, Y = 10 })
+end
+
+function M:get_color_mode_label()
+    return palette.COLOR_LABELS[self.color_mode] or "VGA 256 "
+end
+
+function M:set_color_mode(mode)
+    self.color_mode = mode
+    palette.set_mode(mode)
+    self.tilesets = {}
+    self.menu_img = assets.load_screen_image("MENU.VGA")
+    self.game_img = assets.load_screen_image("SCREEN1.VGA")
+    self:rebuild_cursors()
+end
+
+function M:cycle_color_mode()
+    local modes = palette.COLOR_MODES
+    local next_idx = 1
+    for i, m in ipairs(modes) do
+        if m == self.color_mode then
+            next_idx = (i % #modes) + 1
+            break
+        end
+    end
+    self:set_color_mode(modes[next_idx])
 end
 
 function M:adjust_zoom(delta)
@@ -291,8 +322,8 @@ end
 
 function M:build_radar_image(map, mask, color_idx, self_x, self_y)
     local lut = palette.RADAR_LUT
-    local col = palette.VGA[color_idx] or palette.VGA[15]
-    local mark = palette.VGA[M.C.RADAR_MARK]
+    local col = palette.ACTIVE[color_idx] or palette.ACTIVE[15]
+    local mark = palette.ACTIVE[M.C.RADAR_MARK]
     local r, g, b = col[1], col[2], col[3]
     for y = 0, 127 do
         local row = y * 256

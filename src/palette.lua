@@ -1,7 +1,8 @@
 -- Auto-generated from px3_ose/src/video/palsluts.s and src/maingame/radar.s
+-- Includes 9 selectable retro color modes: VGA, EGA, Tandy, CGA CMY, CGA RGY, CGA Mono, Hercules Green, Amber CRT, Grayscale.
 local M = {}
 
--- 0-indexed VGA palette: M.VGA[0..255] = {r, g, b} in 0..1
+-- 0-indexed original 256-color VGA palette
 M.VGA = {
     [0] = {0.000000, 0.000000, 0.000000},
     [1] = {0.666667, 0.000000, 0.000000},
@@ -261,6 +262,26 @@ M.VGA = {
     [255] = {0.360784, 0.458824, 0.549020},
 }
 
+-- 0-indexed VGA -> IRGB (0..15) hand-tuned mapping from px3_ose
+M.VGA_TO_IRGB = {
+    [0]=0, [1]=4, [2]=6, [3]=2, [4]=3, [5]=1, [6]=5, [7]=7, [8]=8, [9]=12, [10]=14, [11]=10, [12]=11, [13]=9, [14]=13, [15]=15,
+    [16]=0, [17]=4, [18]=12, [19]=12, [20]=12, [21]=12, [22]=14, [23]=14, [24]=14, [25]=14, [26]=14, [27]=15, [28]=15, [29]=14, [30]=14, [31]=14,
+    [32]=0, [33]=6, [34]=6, [35]=13, [36]=12, [37]=12, [38]=12, [39]=12, [40]=7, [41]=7, [42]=14, [43]=14, [44]=14, [45]=15, [46]=7, [47]=12,
+    [48]=0, [49]=5, [50]=8, [51]=8, [52]=6, [53]=12, [54]=13, [55]=7, [56]=7, [57]=7, [58]=7, [59]=9, [60]=7, [61]=7, [62]=8, [63]=8,
+    [64]=0, [65]=0, [66]=8, [67]=6, [68]=6, [69]=6, [70]=14, [71]=14, [72]=15, [73]=15, [74]=7, [75]=7, [76]=9, [77]=9, [78]=3, [79]=2,
+    [80]=0, [81]=8, [82]=6, [83]=12, [84]=7, [85]=7, [86]=10, [87]=10, [88]=10, [89]=11, [90]=11, [91]=11, [92]=11, [93]=15, [94]=7, [95]=7,
+    [96]=12, [97]=14, [98]=14, [99]=14, [100]=14, [101]=10, [102]=11, [103]=11, [104]=11, [105]=15, [106]=15, [107]=11, [108]=11, [109]=7, [110]=9, [111]=9,
+    [112]=12, [113]=12, [114]=14, [115]=14, [116]=10, [117]=10, [118]=3, [119]=11, [120]=11, [121]=11, [122]=11, [123]=9, [124]=7, [125]=9, [126]=9, [127]=9,
+    [128]=6, [129]=6, [130]=6, [131]=14, [132]=2, [133]=10, [134]=3, [135]=3, [136]=3, [137]=3, [138]=3, [139]=3, [140]=9, [141]=1, [142]=1, [143]=1,
+    [144]=4, [145]=6, [146]=6, [147]=6, [148]=3, [149]=2, [150]=3, [151]=8, [152]=8, [153]=8, [154]=8, [155]=8, [156]=8, [157]=1, [158]=1, [159]=1,
+    [160]=0, [161]=0, [162]=8, [163]=8, [164]=0, [165]=2, [166]=2, [167]=8, [168]=8, [169]=8, [170]=0, [171]=8, [172]=0, [173]=0, [174]=0, [175]=0,
+    [176]=0, [177]=8, [178]=8, [179]=9, [180]=9, [181]=7, [182]=12, [183]=12, [184]=12, [185]=12, [186]=14, [187]=14, [188]=15, [189]=15, [190]=15, [191]=15,
+    [192]=0, [193]=0, [194]=0, [195]=0, [196]=8, [197]=8, [198]=8, [199]=4, [200]=6, [201]=12, [202]=6, [203]=6, [204]=7, [205]=7, [206]=7, [207]=7,
+    [208]=0, [209]=0, [210]=0, [211]=0, [212]=0, [213]=1, [214]=1, [215]=8, [216]=8, [217]=8, [218]=8, [219]=10, [220]=7, [221]=14, [222]=15, [223]=15,
+    [224]=0, [225]=0, [226]=0, [227]=0, [228]=0, [229]=6, [230]=0, [231]=0, [232]=2, [233]=2, [234]=10, [235]=10, [236]=10, [237]=10, [238]=14, [239]=10,
+    [240]=0, [241]=0, [242]=8, [243]=8, [244]=4, [245]=8, [246]=7, [247]=7, [248]=7, [249]=7, [250]=7, [251]=7, [252]=15, [253]=7, [254]=3, [255]=7,
+}
+
 -- 0-indexed tile transparency flags (true if tile uses palette index 14 as transparent)
 M.TRANSPARENCY = {
     [0]=false, [1]=false, [2]=false, [3]=false, [4]=false, [5]=false, [6]=false, [7]=false, [8]=false, [9]=false, [10]=false, [11]=false, [12]=false, [13]=false, [14]=false, [15]=false,
@@ -300,5 +321,153 @@ M.RADAR_LUT = {
     [224]=0, [225]=0, [226]=0, [227]=0, [228]=0, [229]=0, [230]=0, [231]=0, [232]=0, [233]=0, [234]=0, [235]=0, [236]=0, [237]=0, [238]=0, [239]=0,
     [240]=0, [241]=0, [242]=0, [243]=0, [244]=0, [245]=0, [246]=0, [247]=0, [248]=0, [249]=0, [250]=0, [251]=0, [252]=0, [253]=0, [254]=0, [255]=0,
 }
+
+-- Authentic 16-color IRGB palette (EGA / Tandy / CGA 16-color)
+local IRGB_16 = {
+    [0]  = {0.000, 0.000, 0.000}, -- Black
+    [1]  = {0.000, 0.000, 0.667}, -- Blue
+    [2]  = {0.000, 0.667, 0.000}, -- Green
+    [3]  = {0.000, 0.667, 0.667}, -- Cyan
+    [4]  = {0.667, 0.000, 0.000}, -- Red
+    [5]  = {0.667, 0.000, 0.667}, -- Magenta
+    [6]  = {0.667, 0.333, 0.000}, -- Brown
+    [7]  = {0.667, 0.667, 0.667}, -- Light Gray
+    [8]  = {0.333, 0.333, 0.333}, -- Dark Gray
+    [9]  = {0.333, 0.333, 1.000}, -- Light Blue
+    [10] = {0.333, 1.000, 0.333}, -- Light Green
+    [11] = {0.333, 1.000, 1.000}, -- Light Cyan
+    [12] = {1.000, 0.333, 0.333}, -- Light Red
+    [13] = {1.000, 0.333, 1.000}, -- Light Magenta
+    [14] = {1.000, 1.000, 0.333}, -- Yellow
+    [15] = {1.000, 1.000, 1.000}, -- White
+}
+
+-- Warm NTSC Composite CGA 16-color palette
+local COMPOSITE_16 = {
+    [0]  = {0.000, 0.000, 0.000},
+    [1]  = {0.000, 0.431, 0.192},
+    [2]  = {0.192, 0.035, 1.000},
+    [3]  = {0.000, 0.541, 1.000},
+    [4]  = {0.655, 0.000, 0.192},
+    [5]  = {0.463, 0.463, 0.463},
+    [6]  = {0.925, 0.122, 1.000},
+    [7]  = {0.729, 0.616, 1.000},
+    [8]  = {0.200, 0.314, 0.000},
+    [9]  = {0.000, 0.808, 0.000},
+    [10] = {0.463, 0.463, 0.463},
+    [11] = {0.267, 0.965, 0.729},
+    [12] = {0.925, 0.388, 0.000},
+    [13] = {0.729, 0.882, 0.000},
+    [14] = {1.000, 0.494, 0.729},
+    [15] = {1.000, 1.000, 1.000},
+}
+
+-- Classic 4-color CGA palettes
+local CGA_CMY = {
+    {0.000, 0.000, 0.000}, -- Black
+    {0.333, 1.000, 1.000}, -- Light Cyan
+    {1.000, 0.333, 1.000}, -- Light Magenta
+    {1.000, 1.000, 1.000}, -- White
+}
+
+local CGA_RGY = {
+    {0.000, 0.000, 0.000}, -- Black
+    {0.333, 1.000, 0.333}, -- Light Green
+    {1.000, 0.333, 0.333}, -- Light Red
+    {1.000, 1.000, 0.333}, -- Yellow
+}
+
+M.COLOR_MODES = {
+    "vga", "ega", "composite", "cga_cmy", "cga_rgy",
+    "hercules", "amber", "cga_mono", "grayscale",
+}
+
+M.COLOR_LABELS = {
+    vga       = "VGA 256 ",
+    ega       = "EGA 16  ",
+    composite = "CGA COMP",
+    cga_cmy   = "CGA CMY ",
+    cga_rgy   = "CGA RGY ",
+    hercules  = "HERC GRN",
+    amber     = "AMBER   ",
+    cga_mono  = "CGA MONO",
+    grayscale = "GRAYSCAL",
+}
+
+local function nearest_color(r, g, b, pal_list)
+    local best, best_d = pal_list[1], 1e9
+    for i = 1, #pal_list do
+        local c = pal_list[i]
+        local dr, dg, db = r - c[1], g - c[2], b - c[3]
+        local d = dr * dr * 0.30 + dg * dg * 0.59 + db * db * 0.11
+        if d < best_d then
+            best_d = d
+            best = c
+        end
+    end
+    return best
+end
+
+local mode_cache = {}
+
+function M.get_palette(mode)
+    if mode == "vga" or not mode then return M.VGA end
+    if mode_cache[mode] then return mode_cache[mode] end
+
+    local pal = {}
+    for i = 0, 255 do
+        local src = M.VGA[i]
+        local r, g, b = src[1], src[2], src[3]
+        local lum = 0.299 * r + 0.587 * g + 0.114 * b
+
+        if mode == "ega" then
+            pal[i] = IRGB_16[M.VGA_TO_IRGB[i] or 0]
+        elseif mode == "composite" then
+            pal[i] = COMPOSITE_16[M.VGA_TO_IRGB[i] or 0]
+        elseif mode == "cga_cmy" then
+            pal[i] = nearest_color(r, g, b, CGA_CMY)
+        elseif mode == "cga_rgy" then
+            pal[i] = nearest_color(r, g, b, CGA_RGY)
+        elseif mode == "hercules" then
+            -- P1 phosphor green CRT (3-level crisp monochrome for readability)
+            if lum < 0.12 then pal[i] = {0.0, 0.03, 0.0}
+            elseif lum < 0.52 then pal[i] = {0.05, 0.52, 0.12}
+            else pal[i] = {0.25, 1.0, 0.38} end
+        elseif mode == "amber" then
+            -- P3 amber CRT monochrome
+            if lum < 0.12 then pal[i] = {0.03, 0.01, 0.0}
+            elseif lum < 0.52 then pal[i] = {0.62, 0.36, 0.0}
+            else pal[i] = {1.0, 0.72, 0.12} end
+        elseif mode == "cga_mono" then
+            -- Crisp 2-color B&W CGA monochrome
+            pal[i] = (lum >= 0.30) and {1.0, 1.0, 1.0} or {0.0, 0.0, 0.0}
+        elseif mode == "grayscale" then
+            -- 16-level grayscale ramp
+            local q = math.floor(lum * 15 + 0.5) / 15
+            pal[i] = {q, q, q}
+        else
+            pal[i] = src
+        end
+    end
+
+    -- Preserve UI legibility for 2-color/CGA modes on HUD & text indices
+    if mode == "cga_mono" then
+        pal[0] = {0, 0, 0}; pal[15] = {1, 1, 1}; pal[5] = {0, 0, 0}; pal[13] = {0.35, 0.35, 0.35}; pal[167] = {0, 0, 0}
+    elseif mode == "cga_cmy" then
+        pal[0] = CGA_CMY[1]; pal[15] = CGA_CMY[4]; pal[5] = CGA_CMY[2]; pal[13] = CGA_CMY[3]; pal[167] = CGA_CMY[1]
+    elseif mode == "cga_rgy" then
+        pal[0] = CGA_RGY[1]; pal[15] = CGA_RGY[4]; pal[5] = CGA_RGY[2]; pal[13] = CGA_RGY[3]; pal[167] = CGA_RGY[1]
+    end
+
+    mode_cache[mode] = pal
+    return pal
+end
+
+M.ACTIVE = M.VGA
+
+function M.set_mode(mode)
+    M.ACTIVE = M.get_palette(mode)
+    return M.ACTIVE
+end
 
 return M

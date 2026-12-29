@@ -31,6 +31,10 @@ function love.keypressed(key)
     if key == "f11" then
         love.window.setFullscreen(not love.window.getFullscreen())
         return
+    elseif key == "f2" then
+        renderer:cycle_color_mode()
+        audio:play_sfx(7)
+        return
     end
     game:keypressed(key)
 end

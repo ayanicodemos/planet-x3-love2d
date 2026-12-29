@@ -20,6 +20,7 @@ Este projeto é um port feito a partir da engine open-source ([`px3_ose`](https:
 
 - **Área jogável dinâmica (Widescreen)** — Redimensione a janela ou aperte `F11` para ver muito mais do mapa de uma vez! Use a **rodinha do mouse** para dar zoom (1×–4×) ou alterne entre **Dinâmico** e **Clássico 320×200** no menu `ESC`.
 - **Suporte completo a mouse + seta pixel art** — Botão esquerdo seleciona unidades e clica direto nos comandos, botão direito move/ataca/cancela e botão do meio arrasta a câmera — tudo com cursor e mira em pixel art no estilo VGA do jogo.
+- **9 Modos de Cores Retrô** — Troque ao vivo a qualquer momento (`F2` ou nos menus) entre **VGA 256**, **EGA 16**, **CGA Composite**, **CGA Ciano/Magenta**, **CGA Vermelho/Verde/Amarelo**, **Hercules Verde Fósforo**, **Monitor Âmbar**, **CGA Monocromático** e **Escala de Cinza**.
 - **Seletor de som ao vivo** — Troque entre **AdLib (OPL2 FM)**, **Tandy (SN76489)** e **PC Speaker** direto pelos menus, além dos efeitos sonoros originais.
 - **Todos os mapas e climas** — Suporte aos 14 mapas (incluindo o mapa bônus *Six Islands*), temas *Grassy*, *Snowy* e *Desert*, e espelhamento horizontal/vertical.
 - **Gameplay completo** — Construa sua base, colete minerais, gás e energia, fabrique unidades, faça varreduras de radar, lance mísseis nucleares e enfrente os Protoids.
@@ -84,6 +85,7 @@ love .
 | **Silo de Míssil** | `B` Montar míssil, `X`/`Y` (+ `Shift`) ajustar alvo, `L` Lançar |
 | **Cancelar tarefa atual** | `A` |
 | **Menu de Pausa / Salvar / Opções** | `ESC` |
+| **Trocar modo de cores retrô** | `F2` (ou `COLOR` nos menus) |
 | **Tela cheia** | `F11` |
 
 *Dica: Na tela inicial, as teclas `0` a `9` funcionam como jukebox para ouvir as músicas do jogo!*

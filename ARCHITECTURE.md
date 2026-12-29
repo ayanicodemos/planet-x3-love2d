@@ -35,9 +35,10 @@ In DOS, `px3_ose` loads compressed assets into a 64 KB `SCRATCHSEG` and decompre
 
 ---
 
-## 2. Rendering (320×200 Virtual Canvas)
+## 2. Dynamic Rendering, Color Modes & Pixel-Art Cursor
 
-All rendering targets an offscreen 320×200 `love.graphics.Canvas` with `"nearest"` filtering, then blits centered into the window with aspect-ratio-preserving letterboxing.
+- **Dynamic & Classic Viewport:** Gameplay renders to a dynamic offscreen `love.graphics.Canvas` sized to `floor(window_w / zoom) × floor(window_h / zoom)` (zoom `1×..4×` via mouse wheel), seamlessly extending `SCREEN1.VGA`'s top (10px) and bottom (46px) HUD bezels while expanding the tile playfield to fill the window. Classic `320×200` mode can be toggled at any time from the `ESC` menu.
+- **9 Retro Color Modes (`src/palette.lua`):** All indexed VGA assets (`MENU.VGA`, `SCREEN1.VGA`, `TILE1..3.VGA`) are cached in RAM post-ZX7 decompression and re-mapped live through `palette.ACTIVE` (including `px3_ose`'s exact `VGA_TO_IRGB_LUT` for EGA/Composite, nearest-color perceptual mapping for 4-color CGA CMY/RGY, and luminance ramps for Hercules P1 Green, P3 Amber, CGA B&W, and 16-level Grayscale). HUD elements, radar scans, and the custom VGA pixel-art mouse cursors (arrow & targeting crosshair) also pull directly from `palette.ACTIVE`.
 
 - Playfield viewport: `(8, 10)` displaying `19×9` (standard) or `11×9` (reduced) tiles of 16×16 pixels.
 - Exact HUD layout from `coords.s`:
@@ -69,13 +70,14 @@ Each simulation tick decrements `unit_timer[u]` for active units; when it reache
 
 ---
 
-## 4. Audio Synthesis (AdLib OPL2 + PC Speaker)
+## 4. Audio Synthesis (AdLib OPL2 + Tandy SN76489 + PC Speaker)
 
-`src/audio.lua` decodes shiru8bit's compact stream format (`A_*.BIN`, `S_*.BIN`, and `SOUNDS.BIN` from `src/audio/soundsys.s`):
-- **AdLib / OPL2 (`A_*.BIN`, primary):** 6-channel 2-operator FM synthesizer matching `ssy_adlib_update`:
+`src/audio.lua` decodes shiru8bit's compact stream format (`A_*.BIN`, `T_*.BIN`, `S_*.BIN`, and `SOUNDS.BIN` from `src/audio/soundsys.s`) with live switching from the menus:
+- **AdLib / OPL2 (`A_*.BIN`, default):** 6-channel 2-operator FM synthesizer matching `ssy_adlib_update`:
   - Decodes shared 36-byte virtual register writes (`$D8..$FB`) for modulator/carrier frequency multipliers, modulator total level, feedback/algorithm (`FM` vs `Additive`), and all 4 OPL2 waveforms (`sine`, `half-sine`, `abs-sine`, `quarter-sine`).
   - Converts 16-bit OPL2 `F-Number` + `Block` values via `fnum * 49716 / 2^(20 - block)` Hz and 0.75 dB/step attenuation tables into 22,050 Hz 16-bit PCM `SoundData`.
-- **PC Speaker (`SOUNDS.BIN` SFX + `S_*.BIN` fallback):** Converts 16-bit PIT divisors via `1193182 / period` Hz into square-wave PCM `SoundData`.
+- **Tandy / PCjr (`T_*.BIN`):** 4-channel SN76489 PSG synthesizer (3 square-wave tone channels using `3579545 / (32 * N)` Hz and 2 dB/step attenuation + 15-bit LFSR white/periodic noise channel).
+- **PC Speaker (`SOUNDS.BIN` SFX + `S_*.BIN`):** Converts 16-bit PIT divisors via `1193182 / period` Hz into square-wave PCM `SoundData`.
 
 ---
 

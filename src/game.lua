@@ -1378,6 +1378,7 @@ function M:get_active_menu_items()
             "MIRRORED (V):" .. (self.mirror_v and "ON " or "OFF"),
             "CLIMATE:" .. (CLIMATE_NAMES[ts] or "GRASSY  "),
             "AUDIO:" .. self.audio:get_mode_label() .. "   ",
+            "COLOR:" .. self.renderer:get_color_mode_label() .. "  ",
         }
     elseif self.state == "game_menu" then
         return {
@@ -1385,6 +1386,7 @@ function M:get_active_menu_items()
             "   SAVE GAME    ",
             "   LOAD GAME    ",
             "  VIEW:" .. (self.dynamic_view and "DYNAMIC  " or "CLASSIC  "),
+            " COLOR:" .. self.renderer:get_color_mode_label() .. " ",
             "TRANSPARENCY-" .. (self.video_trans and "ON " or "OFF"),
             "    MUSIC-" .. (self.audio.music_on and "ON    " or "OFF   "),
             "  AUDIO:" .. self.audio:get_mode_label() .. " ",
@@ -2037,6 +2039,9 @@ function M:activate_menu_item()
         elseif sel == 6 then
             self.audio:cycle_mode()
             self.audio:play_sfx(7)
+        elseif sel == 7 then
+            self.renderer:cycle_color_mode()
+            self.audio:play_sfx(7)
         end
     elseif self.state == "game_menu" then
         if sel == 1 then
@@ -2060,23 +2065,26 @@ function M:activate_menu_item()
             self:find_map_offset()
             self.audio:play_sfx(7)
         elseif sel == 5 then
-            self.video_trans = not self.video_trans
+            self.renderer:cycle_color_mode()
             self.audio:play_sfx(7)
         elseif sel == 6 then
-            self.audio:set_music_on(not self.audio.music_on)
+            self.video_trans = not self.video_trans
             self.audio:play_sfx(7)
         elseif sel == 7 then
-            self.audio:cycle_mode()
+            self.audio:set_music_on(not self.audio.music_on)
             self.audio:play_sfx(7)
         elseif sel == 8 then
-            self.audio.sfx_on = not self.audio.sfx_on
+            self.audio:cycle_mode()
             self.audio:play_sfx(7)
         elseif sel == 9 then
+            self.audio.sfx_on = not self.audio.sfx_on
+            self.audio:play_sfx(7)
+        elseif sel == 10 then
             self.popup_lines = { "PLEASE DO NOT", " PRESS THIS", "BUTTON AGAIN. " }
             self.popup_return_state = "game_menu"
             self.state = "popup"
             self.audio:play_sfx(7)
-        elseif sel == 10 then
+        elseif sel == 11 then
             self.state = "intro"
             self.menu_sel = 1
             self.audio:play_music(0)

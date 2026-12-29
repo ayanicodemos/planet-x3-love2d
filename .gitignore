@@ -1,0 +1,30 @@
+# Proprietary Planet X3 game assets (must be supplied by the user)
+assets/*.VGA
+assets/*.vga
+assets/*.MAP
+assets/*.map
+assets/*.DAT
+assets/*.dat
+assets/*.BIN
+assets/*.bin
+assets/*.RAW
+assets/*.raw
+assets/*.CGA
+assets/*.CMP
+assets/*.TDY
+assets/*.CG2
+assets/*.CGT
+assets/*.COM
+
+# Open-source / non-proprietary assets included from px3_ose
+!assets/README.md
+!assets/maplist.bin
+!assets/mirrors1.dat
+!assets/mirrors2.dat
+!assets/mirrors3.dat
+
+# Runtime / packaging artifacts
+SAVEGAME.DAT
+savegame.dat
+*.love
+.DS_Store

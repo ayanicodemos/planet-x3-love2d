@@ -1,0 +1,40 @@
+-- Planet X3 LÖVE2D Port - Entry Point
+-- Run with: love px3_love
+
+local Renderer = require("src.renderer")
+local Audio    = require("src.audio")
+local Game     = require("src.game")
+
+local renderer, audio, game
+
+function love.load()
+    love.graphics.setDefaultFilter("nearest", "nearest")
+    love.keyboard.setKeyRepeat(true)
+    math.randomseed(os.time())
+
+    renderer = Renderer.new()
+    audio    = Audio.new()
+    game     = Game.new(renderer, audio)
+end
+
+function love.update(dt)
+    if dt > 0.2 then dt = 0.2 end
+    game:update(dt)
+end
+
+function love.draw()
+    renderer:render(game)
+end
+
+function love.keypressed(key)
+    if key == "f11" then
+        love.window.setFullscreen(not love.window.getFullscreen())
+        return
+    end
+    game:keypressed(key)
+end
+
+function love.mousepressed(x, y, button)
+    local vx, vy = renderer:screen_to_virtual(x, y)
+    game:mousepressed(vx, vy, button)
+end

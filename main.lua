@@ -10,6 +10,7 @@ local renderer, audio, game
 function love.load()
     love.graphics.setDefaultFilter("nearest", "nearest")
     love.keyboard.setKeyRepeat(true)
+    love.mouse.setVisible(false) -- Use custom VGA pixel-art cursor
     math.randomseed(os.time())
 
     renderer = Renderer.new()
@@ -37,4 +38,22 @@ end
 function love.mousepressed(x, y, button)
     local vx, vy = renderer:screen_to_virtual(x, y)
     game:mousepressed(vx, vy, button)
+end
+
+function love.mousereleased(x, y, button)
+    local vx, vy = renderer:screen_to_virtual(x, y)
+    game:mousereleased(vx, vy, button)
+end
+
+function love.mousemoved(x, y, dx, dy)
+    local vx, vy = renderer:screen_to_virtual(x, y)
+    game:mousemoved(vx, vy, dx, dy)
+end
+
+function love.wheelmoved(wx, wy)
+    if wy ~= 0 and game.dynamic_view and game.state == "playing" then
+        renderer:adjust_zoom(wy)
+        renderer:compute_layout(game)
+        game:find_map_offset()
+    end
 end

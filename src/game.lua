@@ -65,8 +65,19 @@ function M.new(renderer, audio)
     self.game_diff = 1       -- 0=EASY, 1=NORM, 2=HARD
     self.mirror_h = false
     self.mirror_v = false
-    self.screen_width = 19   -- 19=STD, 11=REDUCED
+    self.screen_width = 19   -- 19=STD, 11=REDUCED (classic mode)
+    self.dynamic_view = true -- true=dynamic widescreen playfield, false=classic 320x200
+    self.view_tiles_w = 19
+    self.view_tiles_h = 9
     self.video_trans = true
+
+    -- Mouse hover & pan state
+    self.hover_cx = nil
+    self.hover_cy = nil
+    self.hover_cmd_row = nil
+    self.panning = false
+    self.pan_accum_x = 0
+    self.pan_accum_y = 0
 
     -- State machine: "intro", "settings", "credits", "playing", "radar", "game_menu", "popup", "gameover"
     self.state = "intro"
@@ -259,8 +270,9 @@ function M:start_new_game()
     self.info_msgs = { "", "", "" }
 
     self:scan_map_for_initial_units()
-    self:find_map_offset()
     self.state = "playing"
+    self.renderer:compute_layout(self)
+    self:find_map_offset()
     self.audio:play_music(minfo.music or 1)
 end
 
@@ -332,12 +344,16 @@ function M:find_map_offset()
     local su = self.selected_unit
     local ux = self.unit_x[su] or 0
     local uy = self.unit_y[su] or 0
-    local half_w = math.floor(self.screen_width / 2)
-    local max_ox = 256 - self.screen_width
+    local tw = self.view_tiles_w or self.screen_width
+    local th = self.view_tiles_h or 9
+    local half_w = math.floor(tw / 2)
+    local half_h = math.floor(th / 2)
+    local max_ox = math.max(0, 256 - tw)
+    local max_oy = math.max(0, 128 - th)
     local ox = ux - half_w
     if ox < 0 then ox = 0 elseif ox > max_ox then ox = max_ox end
-    local oy = uy - 4
-    if oy < 0 then oy = 0 elseif oy > 119 then oy = 119 end
+    local oy = uy - half_h
+    if oy < 0 then oy = 0 elseif oy > max_oy then oy = max_oy end
     self.map_offs_x = ox
     self.map_offs_y = oy
 end
@@ -1368,7 +1384,7 @@ function M:get_active_menu_items()
             " RETURN TO GAME ",
             "   SAVE GAME    ",
             "   LOAD GAME    ",
-            "SCREEN WIDTH-" .. (self.screen_width == 19 and "STD" or "RED"),
+            "  VIEW:" .. (self.dynamic_view and "DYNAMIC  " or "CLASSIC  "),
             "TRANSPARENCY-" .. (self.video_trans and "ON " or "OFF"),
             "    MUSIC-" .. (self.audio.music_on and "ON    " or "OFF   "),
             "  AUDIO:" .. self.audio:get_mode_label() .. " ",
@@ -1396,6 +1412,31 @@ function M:get_credits_lines()
     }
 end
 
+--- Returns command window rows as { label, bg_color, clickable_key_or_nil }.
+function M:get_visible_command_entries()
+    local C = renderer_mod.C
+    if self.build_menu_page == 1 then
+        return {
+            { "E-SMELTER",    C.BLACK, "e" },
+            { "F-FACTORY",    C.BLACK, "f" },
+            { "P-PWRSTATION", C.BLACK, "p" },
+            { "S-SOLAR PANL", C.BLACK, "s" },
+            { "G-GAS REFINE", C.BLACK, "g" },
+            { "ENT FOR MORE", C.NORM,  "return" },
+        }
+    elseif self.build_menu_page == 2 then
+        return {
+            { "R-RADAR STAT", C.BLACK, "r" },
+            { "M-MIS. SILO",  C.BLACK, "m" },
+            { "H-HEADQUARTR", C.BLACK, "h" },
+            { " ",            C.BLACK, nil },
+            { "ESC-ABORT",    C.ALT,   "escape" },
+            { "ENT FOR MORE", C.NORM,  "return" },
+        }
+    end
+    return self:get_command_lines()
+end
+
 function M:get_command_lines()
     local C = renderer_mod.C
     local su = self.selected_unit
@@ -1405,83 +1446,84 @@ function M:get_command_lines()
 
     if ai ~= 0 and ai ~= 38 and ai ~= 23 and ai ~= 4 then
         if CANABORT[ai] then
-            return { { "A-ABORT", C.BLACK } }
+            return { { "A-ABORT", C.BLACK, "a" } }
         elseif ai == 8 then
             return {
-                { "DROP", C.BLACK },
-                { "MINERALS", C.BLACK },
-                { "NEXT TO THE", C.BLACK },
-                { "SMELTER", C.BLACK },
+                { "DROP", C.BLACK, nil },
+                { "MINERALS", C.BLACK, nil },
+                { "NEXT TO THE", C.BLACK, nil },
+                { "SMELTER", C.BLACK, nil },
             }
         end
         return {}
     end
 
     if ai == 23 then
-        return { { "A-ASSAULT", C.BLACK }, { "  MODE", C.BLACK } }
+        return { { "A-ASSAULT", C.BLACK, "a" }, { "  MODE", C.BLACK, "a" } }
     end
 
     if ut == 1 then -- Builder
         return {
-            { "B-BUILD", C.BLACK },
-            { "Z-BULLDOZE", C.BLACK },
-            { "P-PICKUP", C.BLACK },
-            { "D-DROP OFF", C.BLACK },
-            { "W-WALL", C.BLACK },
-            { "V-BRIDGE", C.BLACK },
+            { "B-BUILD", C.BLACK, "b" },
+            { "Z-BULLDOZE", C.BLACK, "z" },
+            { "P-PICKUP", C.BLACK, "p" },
+            { "D-DROP OFF", C.BLACK, "d" },
+            { "W-WALL", C.BLACK, "w" },
+            { "V-BRIDGE", C.BLACK, "v" },
         }
     elseif ut == 2 then -- Tank
         return {
-            { "SPACE-AUTO", C.BLACK },
-            { "  ATTACK", C.BLACK },
-            { "M-MANUAL", C.BLACK },
-            { "  ATTACK", C.BLACK },
-            { "D-SELF", C.BLACK },
-            { "  DESTRUCT", C.BLACK },
+            { "SPACE-AUTO", C.BLACK, "space" },
+            { "  ATTACK", C.BLACK, "space" },
+            { "M-MANUAL", C.BLACK, "m" },
+            { "  ATTACK", C.BLACK, "m" },
+            { "D-SELF", C.BLACK, "d" },
+            { "  DESTRUCT", C.BLACK, "d" },
         }
     elseif ut == 3 then -- Heavy Tank
         return {
-            { "SPACE-ATTACK", C.BLACK },
-            { "S-SENTRY", C.BLACK },
-            { "  MODE", C.BLACK },
+            { "SPACE-ATTACK", C.BLACK, "space" },
+            { "S-SENTRY", C.BLACK, "s" },
+            { "  MODE", C.BLACK, "s" },
         }
     elseif ut == 4 then -- Frigate
-        return { { "SPACE-ATTACK", C.BLACK } }
+        return { { "SPACE-ATTACK", C.BLACK, "space" } }
     elseif ut == 9 then -- Scout
-        return { { "M-MANUAL", C.BLACK }, { "  ATTACK", C.BLACK } }
+        return { { "M-MANUAL", C.BLACK, "m" }, { "  ATTACK", C.BLACK, "m" } }
     elseif ut == 20 then -- HQ
-        return { { "I-INFANTRY", C.BLACK } }
+        return { { "I-INFANTRY", C.BLACK, "i" } }
     elseif ut == 21 then -- Radar
         return {
-            { "SCAN TYPE", C.NORM },
-            { "M-METALLIC", C.BLACK },
-            { "H-HYDROSCAN", C.BLACK },
-            { "T-THERMAL", C.BLACK },
-            { "O-OSCILLATE", C.BLACK },
+            { "SCAN TYPE", C.NORM, nil },
+            { "M-METALLIC", C.BLACK, "m" },
+            { "H-HYDROSCAN", C.BLACK, "h" },
+            { "T-THERMAL", C.BLACK, "t" },
+            { "O-OSCILLATE", C.BLACK, "o" },
         }
     elseif ut == 25 then -- Factory
         local wx = self:find_delivery_location(su, true)
         return {
-            { "BUILD UNIT", C.NORM },
-            { "B-BUILDER", C.BLACK },
-            { "T-TANK", C.BLACK },
-            { "H-HEAVY TANK", C.BLACK },
-            { wx and "F-FRIGATE" or " ", C.BLACK },
-            { "S-SCOUT CAR", C.BLACK },
+            { "BUILD UNIT", C.NORM, nil },
+            { "B-BUILDER", C.BLACK, "b" },
+            { "T-TANK", C.BLACK, "t" },
+            { "H-HEAVY TANK", C.BLACK, "h" },
+            { wx and "F-FRIGATE" or " ", C.BLACK, wx and "f" or nil },
+            { "S-SCOUT CAR", C.BLACK, "s" },
         }
     elseif ut == 26 then -- Missile Silo
+        local armed = (self.unit_gen_a[su] ~= 0)
         return {
-            { (self.unit_gen_a[su] ~= 0) and "L-LAUNCH" or "B-BUILD", C.BLACK },
-            { "X/Y+SHIFT", C.BLACK },
-            { "TO SET", C.BLACK },
-            { "COORDINATES", C.BLACK },
+            { armed and "L-LAUNCH" or "B-BUILD", C.BLACK, armed and "l" or "b" },
+            { "X/Y+SHIFT", C.BLACK, nil },
+            { "OR R-CLICK", C.BLACK, nil },
+            { "SET TARGET", C.BLACK, nil },
         }
     end
     return {}
 end
 
 -- =========================================================================
--- INPUT HANDLING (Keyboard + Mouse QoL)
+-- INPUT HANDLING (Keyboard + Full RTS Mouse)
 -- =========================================================================
 
 function M:start_browse(big_cursor, callback)
@@ -1489,12 +1531,14 @@ function M:start_browse(big_cursor, callback)
     self.big_cursor_mode = big_cursor or false
     self.browse_moved = false
     self.browse_callback = callback
+    local tw = self.view_tiles_w or self.screen_width
+    local th = self.view_tiles_h or 9
     local su = self.selected_unit
-    self.browse_cx = math.max(0, math.min(self.screen_width - 1, (self.unit_x[su] or 0) - self.map_offs_x))
-    self.browse_cy = math.max(0, math.min(8, (self.unit_y[su] or 0) - self.map_offs_y))
+    self.browse_cx = math.max(0, math.min(tw - 1, (self.unit_x[su] or 0) - self.map_offs_x))
+    self.browse_cy = math.max(0, math.min(th - 1, (self.unit_y[su] or 0) - self.map_offs_y))
     if self.big_cursor_mode then
-        if self.browse_cx > self.screen_width - 2 then self.browse_cx = self.screen_width - 2 end
-        if self.browse_cy > 7 then self.browse_cy = 7 end
+        if self.browse_cx > tw - 2 then self.browse_cx = tw - 2 end
+        if self.browse_cy > th - 2 then self.browse_cy = th - 2 end
     end
     self.selected_tile = self:map_get(self.map_offs_x + self.browse_cx, self.map_offs_y + self.browse_cy)
 end
@@ -1678,8 +1722,10 @@ function M:keypressed(key)
 
     -- Playing: Browse mode
     if self.browse_mode then
-        local max_x = self.screen_width - (self.big_cursor_mode and 2 or 1)
-        local max_y = self.big_cursor_mode and 7 or 8
+        local tw = self.view_tiles_w or self.screen_width
+        local th = self.view_tiles_h or 9
+        local max_x = tw - (self.big_cursor_mode and 2 or 1)
+        local max_y = th - (self.big_cursor_mode and 2 or 1)
         if key == "up" then
             self.browse_moved = true
             if self.browse_cy > 0 then self.browse_cy = self.browse_cy - 1 end
@@ -2009,7 +2055,8 @@ function M:activate_menu_item()
             self.state = "popup"
             self.audio:play_sfx(9)
         elseif sel == 4 then
-            self.screen_width = (self.screen_width == 19) and 11 or 19
+            self.dynamic_view = not self.dynamic_view
+            self.renderer:compute_layout(self)
             self:find_map_offset()
             self.audio:play_sfx(7)
         elseif sel == 5 then
@@ -2037,11 +2084,105 @@ function M:activate_menu_item()
     end
 end
 
---- Bonus Linux QoL: click on playfield tiles to select/move or click menu items.
+--- Full RTS mouse movement: menu hover, command button hover, tile hover, browse tracking, and middle-drag pan.
+function M:mousemoved(vx, vy, dx, dy)
+    if self.state == "intro" or self.state == "settings" then
+        local count = #self:get_active_menu_items()
+        if vx >= 96 and vx <= 224 and vy >= 142 and vy < 142 + count * 6 then
+            local row = math.floor((vy - 142) / 6) + 1
+            if row >= 1 and row <= count then self.menu_sel = row end
+        end
+        return
+    elseif self.state == "game_menu" then
+        local count = #self:get_active_menu_items()
+        local mx = self.renderer.menu_box_x or 96
+        local my = self.renderer.menu_box_y or 60
+        if vx >= mx and vx <= mx + 128 and vy >= my and vy < my + count * 6 then
+            local row = math.floor((vy - my) / 6) + 1
+            if row >= 1 and row <= count then self.menu_sel = row end
+        end
+        return
+    end
+
+    if self.state ~= "playing" then
+        self.hover_cx, self.hover_cy, self.hover_cmd_row = nil, nil, nil
+        return
+    end
+
+    local lay = self.renderer.layout
+    local hx = lay.hud_x
+    local by_off = lay.hud_bot_y - 154
+
+    -- Middle-mouse camera pan
+    if self.panning then
+        local scale = self.renderer.view_scale or 1
+        self.pan_accum_x = self.pan_accum_x - (dx / scale)
+        self.pan_accum_y = self.pan_accum_y - (dy / scale)
+        local step_x = math.floor(self.pan_accum_x / 16)
+        local step_y = math.floor(self.pan_accum_y / 16)
+        if step_x ~= 0 or step_y ~= 0 then
+            self.pan_accum_x = self.pan_accum_x - step_x * 16
+            self.pan_accum_y = self.pan_accum_y - step_y * 16
+            local max_ox = math.max(0, 256 - lay.tiles_w)
+            local max_oy = math.max(0, 128 - lay.tiles_h)
+            self.map_offs_x = math.max(0, math.min(max_ox, self.map_offs_x + step_x))
+            self.map_offs_y = math.max(0, math.min(max_oy, self.map_offs_y + step_y))
+        end
+    end
+
+    -- Command window hover
+    local cmd_x = hx + 224
+    local cmd_y = by_off + 164
+    if vx >= cmd_x and vx < cmd_x + 96 and vy >= cmd_y and vy < cmd_y + 36 then
+        self.hover_cmd_row = math.floor((vy - cmd_y) / 6) + 1
+    else
+        self.hover_cmd_row = nil
+    end
+
+    -- Playfield tile hover & live browse cursor tracking
+    local cx = math.floor((vx - lay.pf_x) / 16)
+    local cy = math.floor((vy - lay.pf_y) / 16)
+    if cx >= 0 and cx < lay.tiles_w and cy >= 0 and cy < lay.tiles_h then
+        self.hover_cx, self.hover_cy = cx, cy
+        if self.browse_mode then
+            local max_x = lay.tiles_w - (self.big_cursor_mode and 2 or 1)
+            local max_y = lay.tiles_h - (self.big_cursor_mode and 2 or 1)
+            self.browse_cx = math.max(0, math.min(max_x, cx))
+            self.browse_cy = math.max(0, math.min(max_y, cy))
+            self.browse_moved = true
+            self.selected_tile = self:map_get(self.map_offs_x + self.browse_cx, self.map_offs_y + self.browse_cy)
+        end
+    else
+        self.hover_cx, self.hover_cy = nil, nil
+    end
+end
+
+function M:mousereleased(vx, vy, button)
+    if button == 3 then
+        self.panning = false
+    end
+end
+
+--- Full RTS mouse click handler:
+--  Left click (1): Select unit/building, click command buttons, confirm browse/build/aim, click menus.
+--  Right click (2): Move selected unit, fire directly at enemy in range, aim missile silo, or cancel browse/menu.
+--  Middle click (3): Drag to pan camera.
 function M:mousepressed(vx, vy, button)
-    if button ~= 1 then return end
+    -- Dismiss screens on click
+    if self.state == "credits" or self.state == "popup" or self.state == "radar" then
+        self:keypressed("return")
+        return
+    elseif self.state == "gameover" then
+        self:keypressed("m")
+        return
+    end
 
     if self.state == "intro" or self.state == "settings" then
+        if button == 2 and self.state == "settings" then
+            self:keypressed("escape")
+            return
+        end
+        if button ~= 1 then return end
         local count = #self:get_active_menu_items()
         if vx >= 96 and vx <= 224 and vy >= 142 and vy < 142 + count * 6 then
             self.menu_sel = math.floor((vy - 142) / 6) + 1
@@ -2049,48 +2190,125 @@ function M:mousepressed(vx, vy, button)
         end
         return
     elseif self.state == "game_menu" then
+        if button == 2 then
+            self:keypressed("escape")
+            return
+        end
+        if button ~= 1 then return end
         local count = #self:get_active_menu_items()
-        if vx >= 96 and vx <= 224 and vy >= 60 and vy < 60 + count * 6 then
-            self.menu_sel = math.floor((vy - 60) / 6) + 1
+        local mx = self.renderer.menu_box_x or 96
+        local my = self.renderer.menu_box_y or 60
+        if vx >= mx and vx <= mx + 128 and vy >= my and vy < my + count * 6 then
+            self.menu_sel = math.floor((vy - my) / 6) + 1
             self:activate_menu_item()
         end
         return
-    elseif self.state == "playing" then
-        -- Check playfield click
-        local cx = math.floor((vx - 8) / 16)
-        local cy = math.floor((vy - 10) / 16)
-        if cx >= 0 and cx < self.screen_width and cy >= 0 and cy < 9 then
-            if self.browse_mode then
-                local tx = self.map_offs_x + cx
-                local ty = self.map_offs_y + cy
-                local cb = self.browse_callback
-                self.browse_moved = true
-                self.browse_mode = false
-                self.big_cursor_mode = false
-                self.browse_callback = nil
-                if cb then cb(false, tx, ty) end
-            else
-                local tx = self.map_offs_x + cx
-                local ty = self.map_offs_y + cy
-                local ax, ay = self:adjust_co_for_building(tx, ty)
-                local found = self:find_unit_at(ax, ay)
-                if found then
-                    self.selected_unit = found
-                    self.hilite_mode = 6
-                    self:find_map_offset()
-                    self.audio:play_sfx(13)
-                else
-                    local su = self.selected_unit
-                    local ai = self.unit_ai[su]
-                    if su <= 19 and (ai == 0 or ai == 43) then
-                        self.unit_dest_x[su] = tx
-                        self.unit_dest_y[su] = ty
-                        self.unit_gen_a[su] = ai
-                        self.unit_ai[su] = 5
-                        self.unit_timer[su] = 2
-                        self.audio:play_sfx(18)
+    end
+
+    if self.state ~= "playing" then return end
+
+    if button == 3 then
+        self.panning = true
+        self.pan_accum_x = 0
+        self.pan_accum_y = 0
+        return
+    end
+
+    local lay = self.renderer.layout
+    local hx = lay.hud_x
+    local by_off = lay.hud_bot_y - 154
+
+    -- Right-click cancels browse mode or build submenu
+    if button == 2 then
+        if self.browse_mode or self.build_menu_page then
+            self:keypressed("escape")
+            return
+        end
+    end
+
+    -- Left-click on Command Window buttons (bottom-right panel)
+    local cmd_x = hx + 224
+    local cmd_y = by_off + 164
+    if button == 1 and vx >= cmd_x and vx < cmd_x + 96 and vy >= cmd_y and vy < cmd_y + 36 then
+        local row = math.floor((vy - cmd_y) / 6) + 1
+        local entries = self:get_visible_command_entries()
+        local entry = entries[row]
+        if entry and entry[3] then
+            self:keypressed(entry[3])
+        end
+        return
+    end
+
+    -- Playfield click
+    local cx = math.floor((vx - lay.pf_x) / 16)
+    local cy = math.floor((vy - lay.pf_y) / 16)
+    if cx < 0 or cx >= lay.tiles_w or cy < 0 or cy >= lay.tiles_h then return end
+
+    local tx = self.map_offs_x + cx
+    local ty = self.map_offs_y + cy
+
+    if button == 1 then
+        if self.browse_mode then
+            local max_x = lay.tiles_w - (self.big_cursor_mode and 2 or 1)
+            local max_y = lay.tiles_h - (self.big_cursor_mode and 2 or 1)
+            tx = self.map_offs_x + math.max(0, math.min(max_x, cx))
+            ty = self.map_offs_y + math.max(0, math.min(max_y, cy))
+            local cb = self.browse_callback
+            self.browse_moved = true
+            self.browse_mode = false
+            self.big_cursor_mode = false
+            self.browse_callback = nil
+            if cb then cb(false, tx, ty) end
+        else
+            -- Select unit or building at tile
+            local ax, ay = self:adjust_co_for_building(tx, ty)
+            local found = self:find_unit_at(ax, ay)
+            if found then
+                self.selected_unit = found
+                self.hilite_mode = 6
+                self.build_menu_page = nil
+                self.audio:play_sfx(13)
+            end
+        end
+    elseif button == 2 then
+        local su = self.selected_unit
+        local ut = self.unit_type[su]
+        local ai = self.unit_ai[su]
+
+        -- Missile Silo: right-click sets target coordinates directly!
+        if ut == 26 and ai == 0 then
+            self.unit_dest_x[su] = tx
+            self.unit_dest_y[su] = ty
+            self.audio:play_sfx(18)
+            return
+        end
+
+        -- Mobile player unit: right-click enemy to fire, or ground to move!
+        if su <= 19 and ut ~= 0 and (ai == 0 or ai == 43 or ai == 5 or ai == 38) then
+            local ax, ay = self:adjust_co_for_building(tx, ty)
+            local target = self:find_unit_at(ax, ay)
+            if target and target >= 64 and target <= 195 and (ut == 2 or ut == 3 or ut == 4 or ut == 9) then
+                local ux, uy = self.unit_x[su], self.unit_y[su]
+                if math.abs(tx - ux) <= 5 and math.abs(ty - uy) <= 4 then
+                    if self.unit_gen_c[su] == 0 or ai ~= 38 then
+                        self.last_attack_x, self.last_attack_y = tx, ty
+                        local is_heavy = (ut == 3)
+                        self:spawn_projectile(ux, uy, tx, ty, target, is_heavy and 50 or 25, is_heavy and 0xB6 or 0xB7)
+                        self.unit_gen_c[su] = 1
+                        self.unit_timer[su] = 8
+                        self.unit_ai[su] = 38
                     end
+                    return
                 end
+            end
+            -- Move to tile
+            if ai == 0 or ai == 43 or ai == 5 then
+                self.unit_dest_x[su] = tx
+                self.unit_dest_y[su] = ty
+                self.unit_gen_a[su] = (ut == 8) and 43 or 0
+                self.unit_ai[su] = 5
+                self.unit_timer[su] = 2
+                self.audio:play_sfx(18)
             end
         end
     end

@@ -18,8 +18,9 @@ Este projeto é um port feito a partir da engine open-source ([`px3_ose`](https:
 
 ## O que funciona neste port?
 
-- **Roda em janela normal no seu sistema** — Redimensione como quiser ou aperte `F11` para tela cheia, mantendo o visual retrô 320×200 bem nítido.
-- **Música clássica em AdLib (OPL2)** — Sintetizador FM embutido que toca as faixas originais `A_*.BIN` com som de placa de som dos anos 90 (com fallback automático para PC Speaker se precisar), além dos efeitos sonoros originais.
+- **Área jogável dinâmica (Widescreen)** — Redimensione a janela ou aperte `F11` para ver muito mais do mapa de uma vez! Use a **rodinha do mouse** para dar zoom (1×–4×) ou alterne entre **Dinâmico** e **Clássico 320×200** no menu `ESC`.
+- **Suporte completo a mouse + seta pixel art** — Botão esquerdo seleciona unidades e clica direto nos comandos, botão direito move/ataca/cancela e botão do meio arrasta a câmera — tudo com cursor e mira em pixel art no estilo VGA do jogo.
+- **Seletor de som ao vivo** — Troque entre **AdLib (OPL2 FM)**, **Tandy (SN76489)** e **PC Speaker** direto pelos menus, além dos efeitos sonoros originais.
 - **Todos os mapas e climas** — Suporte aos 14 mapas (incluindo o mapa bônus *Six Islands*), temas *Grassy*, *Snowy* e *Desert*, e espelhamento horizontal/vertical.
 - **Gameplay completo** — Construa sua base, colete minerais, gás e energia, fabrique unidades, faça varreduras de radar, lance mísseis nucleares e enfrente os Protoids.
 - **Teclado + Mouse** — Todos os atalhos clássicos do DOS funcionam, e você também pode clicar direto nos menus ou no mapa com o mouse.

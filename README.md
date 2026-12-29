@@ -18,8 +18,9 @@ This project is a fan-made port of the open-source engine ([`px3_ose`](https://g
 
 ## What's Inside?
 
-- **Runs in a regular desktop window** — Resize freely or press `F11` for fullscreen, with sharp, authentic 320×200 pixel art.
-- **Classic AdLib / OPL2 music** — Built-in FM sound chip synthesizer plays the original `A_*.BIN` soundtrack (and falls back to PC Speaker if needed), plus the original sound effects.
+- **Dynamic widescreen playfield** — Resize the window or press `F11` for fullscreen to see much more of the map at once! Use the **mouse wheel** to zoom (1×–4×) or toggle between **Dynamic** and **Classic 320×200** in the `ESC` menu.
+- **Full RTS mouse support + custom pixel-art cursor** — Left-click to select units or click command buttons, right-click to move/attack/cancel, and middle-drag to pan the camera — all with a retro VGA pixel-art arrow & targeting reticle.
+- **Live audio chip selector** — Switch between **AdLib (OPL2 FM)**, **Tandy (SN76489 PSG)**, and **PC Speaker** right inside the menus, plus the original sound effects.
 - **All maps & climates** — Supports all 14 maps (including the bonus *Six Islands* map), Grassy / Snowy / Desert themes, and horizontal/vertical map mirroring.
 - **Full gameplay** — Build your base, gather minerals, gas, and energy, train units, scan with radar, launch nuclear missiles, and battle the Protoids.
 - **Keyboard + Mouse support** — Every classic MS-DOS shortcut works, plus you can simply click on the map or menus with your mouse.

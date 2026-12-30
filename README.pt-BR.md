@@ -36,11 +36,14 @@ Ele foi portado a partir da engine open-source em Assembly 8086 ([`px3_ose`](htt
 * **Fedora:** `sudo dnf install love`
 * **Windows / macOS:** Baixe em [love2d.org](https://love2d.org/).
 
-### 2. Baixe o projeto
-```bash
-git clone https://github.com/ayanicodemos/planet-x3-love2d.git
-cd planet-x3-love2d
-```
+### 2. Baixe o `.love` pronto (ou clone o repositório)
+* **Jeito mais fácil:** Baixe o `planet-x3-love2d.love` na aba [Releases](https://github.com/ayanicodemos/planet-x3-love2d/releases) e rode `love planet-x3-love2d.love` — na primeira vez ele cria a pasta `assets/` sozinho e deixa você apertar `O` pra abrir ela na hora!
+* **Ou pelo código-fonte:**
+  ```bash
+  git clone https://github.com/ayanicodemos/planet-x3-love2d.git
+  cd planet-x3-love2d
+  ```
+  *(Você também pode gerar o `.love` quando quiser rodando `./build_love.sh`.)*
 
 ### 3. Copie os arquivos do seu Planet X3
 Aponte o script pra pasta `PX3` do seu jogo:

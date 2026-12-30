@@ -36,11 +36,14 @@ It's a port of the open-source 8086 engine ([`px3_ose`](https://github.com/plane
 * **Fedora:** `sudo dnf install love`
 * **Windows / macOS:** Grab it from [love2d.org](https://love2d.org/).
 
-### 2. Clone this repo
-```bash
-git clone https://github.com/ayanicodemos/planet-x3-love2d.git
-cd planet-x3-love2d
-```
+### 2. Download the `.love` package (or clone the repo)
+* **Easiest way:** Grab `planet-x3-love2d.love` from the [Releases page](https://github.com/ayanicodemos/planet-x3-love2d/releases) and run `love planet-x3-love2d.love` — on first launch it will create the `assets/` folder for you and let you press `O` to open it!
+* **Or from source:**
+  ```bash
+  git clone https://github.com/ayanicodemos/planet-x3-love2d.git
+  cd planet-x3-love2d
+  ```
+  *(You can also build the `.love` file yourself anytime with `./build_love.sh`.)*
 
 ### 3. Copy your Planet X3 files over
 Point the helper script at your `PX3` folder:

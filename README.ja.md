@@ -36,11 +36,14 @@
 * **Fedora:** `sudo dnf install love`
 * **Windows / macOS:** [love2d.org](https://love2d.org/) からダウンロード。
 
-### 2. クローンする
-```bash
-git clone https://github.com/ayanicodemos/planet-x3-love2d.git
-cd planet-x3-love2d
-```
+### 2. `.love` ファイルをダウンロード（またはリポジトリをクローン）
+* **いちばん簡単な方法：** [Releases ページ](https://github.com/ayanicodemos/planet-x3-love2d/releases) から `planet-x3-love2d.love` をダウンロードして `love planet-x3-love2d.love` で起動します。初回起動時に `assets/` フォルダが自動作成され、`O` キーでそのままフォルダを開けます！
+* **ソースから動かす場合：**
+  ```bash
+  git clone https://github.com/ayanicodemos/planet-x3-love2d.git
+  cd planet-x3-love2d
+  ```
+  *（`./build_love.sh` でいつでも自分で `.love` をビルドできます。）*
 
 ### 3. Planet X3 のデータファイルをコピー
 お持ちの `PX3` フォルダを指定してスクリプトを実行します：

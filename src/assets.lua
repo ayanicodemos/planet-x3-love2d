@@ -13,17 +13,32 @@ local M = {}
 local ASSET_DIR = "assets/"
 
 local function read_file(name)
-    local path = ASSET_DIR .. name
-    local data, err = love.filesystem.read(path)
-    if not data then
-        -- Try lowercase / uppercase fallback
-        data = love.filesystem.read(ASSET_DIR .. name:lower())
-            or love.filesystem.read(ASSET_DIR .. name:upper())
+    local candidates = {
+        ASSET_DIR .. name,
+        ASSET_DIR .. name:lower(),
+        ASSET_DIR .. name:upper(),
+        name,
+        name:lower(),
+        name:upper(),
+    }
+    for _, path in ipairs(candidates) do
+        local data = love.filesystem.read(path)
+        if data then return data end
     end
-    if not data then
-        error("Failed to load asset: " .. path .. " (" .. tostring(err) .. ")")
+    error("Failed to load asset: " .. ASSET_DIR .. name)
+end
+
+--- Check whether the user's proprietary Planet X3 assets are available.
+function M.has_required_assets()
+    local req = { "MENU.VGA", "SCREEN1.VGA", "FONT.VGA", "TILE1.VGA", "TILEDAT1.DAT", "MAP00.MAP" }
+    for _, name in ipairs(req) do
+        local found = love.filesystem.getInfo(ASSET_DIR .. name)
+                   or love.filesystem.getInfo(ASSET_DIR .. name:lower())
+                   or love.filesystem.getInfo(name)
+                   or love.filesystem.getInfo(name:lower())
+        if not found then return false, name end
     end
-    return data
+    return true, nil
 end
 
 local raw_zx7_cache = {}

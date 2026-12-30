@@ -21,6 +21,14 @@ local DEFAULTS = {
     fog_of_war   = false,
     game_speed   = 1.0,
     language     = "en",
+    crt_intensity     = 0.70,
+    crt_curvature     = 5.5,
+    crt_scanlines     = 0.25,
+    crt_bloom         = true,
+    crt_mask          = 0.40,
+    crt_aberration    = 0.25,
+    crt_vignette      = 0.45,
+    crt_flicker       = true,
 }
 
 function M.load()

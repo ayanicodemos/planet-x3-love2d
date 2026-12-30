@@ -149,6 +149,17 @@ function M.new(renderer, audio)
     self.game_speed   = cfg.game_speed or 1.0
     self.renderer.zoom = cfg.zoom
     self.renderer.scanlines = cfg.scanlines
+    if self.renderer.crt then
+        local c = self.renderer.crt
+        c.crt_intensity     = cfg.crt_intensity
+        c.curvature         = cfg.crt_curvature
+        c.scanline_weight   = cfg.crt_scanlines
+        c.bloom_enabled     = cfg.crt_bloom
+        c.mask_strength     = cfg.crt_mask
+        c.aberration        = cfg.crt_aberration
+        c.vignette_strength = cfg.crt_vignette
+        c.flicker_enabled   = cfg.crt_flicker
+    end
     if cfg.color_mode and cfg.color_mode ~= "vga" then
         self.renderer:set_color_mode(cfg.color_mode)
     end
@@ -229,6 +240,14 @@ function M:save_settings()
         fog_of_war   = self.fog_of_war,
         game_speed   = self.game_speed,
         language     = i18n.get_lang(),
+        crt_intensity     = self.renderer.crt and self.renderer.crt.crt_intensity or 0.70,
+        crt_curvature     = self.renderer.crt and self.renderer.crt.curvature or 5.5,
+        crt_scanlines     = self.renderer.crt and self.renderer.crt.scanline_weight or 0.25,
+        crt_bloom         = self.renderer.crt and self.renderer.crt.bloom_enabled or true,
+        crt_mask          = self.renderer.crt and self.renderer.crt.mask_strength or 0.40,
+        crt_aberration    = self.renderer.crt and self.renderer.crt.aberration or 0.25,
+        crt_vignette      = self.renderer.crt and self.renderer.crt.vignette_strength or 0.45,
+        crt_flicker       = self.renderer.crt and self.renderer.crt.flicker_enabled or true,
     })
 end
 

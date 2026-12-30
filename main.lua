@@ -5,8 +5,9 @@ local Assets   = require("src.assets")
 local Renderer = require("src.renderer")
 local Audio    = require("src.audio")
 local Game     = require("src.game")
+local CRT      = require("src.crt_shader")
 
-local renderer, audio, game
+local renderer, audio, game, crt
 local missing_asset = nil
 
 function love.load()
@@ -24,14 +25,21 @@ function love.load()
     end
 
     love.mouse.setVisible(false) -- Use custom VGA pixel-art cursor
+    crt      = CRT.new()
     renderer = Renderer.new()
+    renderer.crt = crt
     audio    = Audio.new()
     game     = Game.new(renderer, audio)
+end
+
+function love.resize(w, h)
+    if crt then crt:resize(w, h) end
 end
 
 function love.update(dt)
     if missing_asset then return end
     if dt > 0.2 then dt = 0.2 end
+    if crt then crt:update(dt) end
     game:update(dt)
 end
 
@@ -54,7 +62,13 @@ function love.draw()
         )
         return
     end
-    renderer:render(game)
+    if crt and renderer.scanlines then
+        crt:begin_draw()
+        renderer:render(game)
+        crt:end_draw()
+    else
+        renderer:render(game)
+    end
 end
 
 function love.keypressed(key)

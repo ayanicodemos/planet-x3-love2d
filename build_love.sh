@@ -24,6 +24,7 @@ files = [
     "assets/mirrors3.dat",
     "src/assets.lua",
     "src/audio.lua",
+    "src/crt_shader.lua",
     "src/game.lua",
     "src/i18n.lua",
     "src/icons.lua",

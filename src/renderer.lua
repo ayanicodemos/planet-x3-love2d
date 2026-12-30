@@ -499,15 +499,6 @@ function M:render(game)
             love.graphics.setColor(1, 1, 1, 1)
             love.graphics.draw(self.cursor_arrow, math.floor(mx), math.floor(my), 0, 2, 2)
         end
-
-        -- Optional CRT scanlines (F3)
-        if self.scanlines then
-            love.graphics.setColor(0, 0, 0, 0.18)
-            for sy = 0, wh - 1, 3 do
-                love.graphics.rectangle("fill", 0, sy, ww, 1)
-            end
-            love.graphics.setColor(1, 1, 1, 1)
-        end
         return
     end
 
@@ -526,6 +517,7 @@ function M:render(game)
     self.mouse_vx, self.mouse_vy = self:screen_to_virtual(mx, my)
 
     self.hud_unicode_queue = {}
+    local prev_canvas = love.graphics.getCanvas()
     love.graphics.setCanvas(self.canvas)
     love.graphics.clear(0, 0, 0, 1)
     if game.state == "intro" or game.state == "settings" or game.state == "credits" then
@@ -542,7 +534,7 @@ function M:render(game)
         self:render_mouse_cursor(game)
     end
 
-    love.graphics.setCanvas()
+    love.graphics.setCanvas(prev_canvas)
 
     love.graphics.clear(0, 0, 0, 1)
     love.graphics.setColor(1, 1, 1, 1)
@@ -571,18 +563,6 @@ function M:render(game)
         end
         love.graphics.setColor(1, 1, 1, 1)
         self.hud_unicode_queue = {}
-    end
-
-    -- Optional retro CRT scanlines (F3)
-    if self.scanlines then
-        local dw = lay.vw * scale
-        local dh = lay.vh * scale
-        love.graphics.setColor(0, 0, 0, 0.24)
-        local step = math.max(2, math.floor(scale))
-        for sy = oy, oy + dh - 1, step do
-            love.graphics.rectangle("fill", ox, sy, dw, 1)
-        end
-        love.graphics.setColor(1, 1, 1, 1)
     end
 
     -- Native-HD Modern in-game ESC menu & popup modal drawn crisp over the battlefield!

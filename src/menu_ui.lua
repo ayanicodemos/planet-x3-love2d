@@ -41,6 +41,7 @@ function M.new()
     self.hover_id = nil
     self.map_scroll = 0
     self.guide_tab = 1
+    self.settings_tab = 1
     self.active_input = nil
     self.blink_t = 0
     self.font_scale_key = 0
@@ -579,12 +580,93 @@ function M:render_settings(game, ww, wh, s)
     local col_w = math.floor((pw - 44 - col_gap) / 2)
     local c1x = rtl and (px + 22 + col_w + col_gap) or (px + 22)
     local c2x = rtl and (px + 22) or (px + 22 + col_w + col_gap)
-    local y0 = py + math.floor(86 * s)
-    local bh = math.floor(38 * s)
-    local step = bh + math.floor(10 * s)
 
-    draw_label_box(self.font_sm, t("sec_audio"), c1x, y0 - math.floor(22 * s), col_w, 0.50, 0.84, 1.0, 1)
-    draw_label_box(self.font_sm, t("sec_display"), c2x, y0 - math.floor(22 * s), col_w, 0.50, 0.84, 1.0, 1)
+    -- 2-Tab switcher: General | CRT Shader
+    local tab_y = py + math.floor(54 * s)
+    local tab_h = math.floor(32 * s)
+    local tab_g = math.floor(10 * s)
+    local tab_w = math.floor((pw - 44 - tab_g) / 2)
+    local t1x = rtl and (px + 22 + tab_w + tab_g) or (px + 22)
+    local t2x = rtl and (px + 22) or (px + 22 + tab_w + tab_g)
+    self:add_button("set_t_gen", t("set_tab_gen"), t1x, tab_y, tab_w, tab_h, {
+        primary = (self.settings_tab == 1), selected = (self.settings_tab == 1),
+        on_click = function() self.settings_tab = 1; game.audio:play_sfx(7) end,
+    })
+    self:add_button("set_t_crt", t("set_tab_crt"), t2x, tab_y, tab_w, tab_h, {
+        primary = (self.settings_tab == 2), selected = (self.settings_tab == 2),
+        on_click = function() self.settings_tab = 2; game.audio:play_sfx(7) end,
+    })
+
+    local y0 = py + math.floor(116 * s)
+    local bh = math.floor(36 * s)
+    local step = bh + math.floor(8 * s)
+
+    if self.settings_tab == 2 and game.renderer.crt then
+        local c = game.renderer.crt
+        local function cycle_val(cur, list)
+            for i, v in ipairs(list) do
+                if math.abs(cur - v) < 0.02 then return list[(i % #list) + 1] end
+            end
+            return list[1]
+        end
+        local function pct_or_off(v)
+            if v <= 0.001 then return t("off") end
+            return string.format("%d%%", math.floor(v * 100 + 0.5))
+        end
+        local curv_vals = { 0, 7.5, 5.5, 4.0, 3.0 }
+        local function curv_label(v)
+            if v <= 0.01 then return t("crt_curv_0")
+            elseif v >= 7.0 then return t("crt_curv_1")
+            elseif v >= 5.0 then return t("crt_curv_2")
+            elseif v >= 3.5 then return t("crt_curv_3")
+            else return t("crt_curv_4") end
+        end
+
+        self:add_button("crt_master", t("crt_master", game.renderer.scanlines and t("on") or t("off")), c1x, y0 + 0 * step, col_w, bh, {
+            primary = game.renderer.scanlines,
+            on_click = function() game.renderer.scanlines = not game.renderer.scanlines; game:save_settings(); game.audio:play_sfx(7) end,
+        })
+        self:add_button("crt_int", t("crt_int", math.floor(c.crt_intensity * 100 + 0.5)), c1x, y0 + 1 * step, col_w, bh, {
+            on_click = function() c.crt_intensity = cycle_val(c.crt_intensity, { 0.25, 0.50, 0.70, 0.85, 1.00 }); game:save_settings(); game.audio:play_sfx(7) end,
+        })
+        self:add_button("crt_curv", t("crt_curv", curv_label(c.curvature)), c1x, y0 + 2 * step, col_w, bh, {
+            on_click = function() c.curvature = cycle_val(c.curvature, curv_vals); game:save_settings(); game.audio:play_sfx(7) end,
+        })
+        self:add_button("crt_scan", t("crt_scan", pct_or_off(c.scanline_weight)), c1x, y0 + 3 * step, col_w, bh, {
+            on_click = function() c.scanline_weight = cycle_val(c.scanline_weight, { 0, 0.15, 0.25, 0.35, 0.50 }); game:save_settings(); game.audio:play_sfx(7) end,
+        })
+        self:add_button("crt_mask", t("crt_mask", pct_or_off(c.mask_strength)), c1x, y0 + 4 * step, col_w, bh, {
+            on_click = function() c.mask_strength = cycle_val(c.mask_strength, { 0, 0.25, 0.40, 0.70, 1.00 }); game:save_settings(); game.audio:play_sfx(7) end,
+        })
+
+        self:add_button("crt_aberr", t("crt_aberr", pct_or_off(c.aberration)), c2x, y0 + 0 * step, col_w, bh, {
+            on_click = function() c.aberration = cycle_val(c.aberration, { 0, 0.25, 0.50, 0.75, 1.00 }); game:save_settings(); game.audio:play_sfx(7) end,
+        })
+        self:add_button("crt_bloom", t("crt_bloom", c.bloom_enabled and t("on") or t("off")), c2x, y0 + 1 * step, col_w, bh, {
+            on_click = function() c.bloom_enabled = not c.bloom_enabled; game:save_settings(); game.audio:play_sfx(7) end,
+        })
+        self:add_button("crt_vig", t("crt_vig", pct_or_off(c.vignette_strength)), c2x, y0 + 2 * step, col_w, bh, {
+            on_click = function() c.vignette_strength = cycle_val(c.vignette_strength, { 0, 0.25, 0.45, 0.75, 1.00 }); game:save_settings(); game.audio:play_sfx(7) end,
+        })
+        self:add_button("crt_flick", t("crt_flick", c.flicker_enabled and t("on") or t("off")), c2x, y0 + 3 * step, col_w, bh, {
+            on_click = function() c.flicker_enabled = not c.flicker_enabled; game:save_settings(); game.audio:play_sfx(7) end,
+        })
+        self:add_button("crt_reset", t("crt_reset"), c2x, y0 + 4 * step, col_w, bh, {
+            danger = true,
+            on_click = function() c:reset_defaults(); game:save_settings(); game.audio:play_sfx(9) end,
+        })
+
+        local done_w = math.floor(240 * s)
+        local done_h = math.floor(42 * s)
+        self:add_button("set_done", t("save_return"), math.floor(px + (pw - done_w) / 2), py + ph - done_h - 18, done_w, done_h, {
+            primary = true,
+            on_click = function() game:save_settings(); game.state = "intro"; game.menu_sel = 1; game.audio:play_sfx(9) end,
+        })
+        return
+    end
+
+    draw_label_box(self.font_sm, t("sec_audio"), c1x, y0 - math.floor(20 * s), col_w, 0.50, 0.84, 1.0, 1)
+    draw_label_box(self.font_sm, t("sec_display"), c2x, y0 - math.floor(20 * s), col_w, 0.50, 0.84, 1.0, 1)
 
     self:add_button("set_audio", t("opt_sound", game.audio:get_mode_label()), c1x, y0 + 0 * step, col_w, bh, {
         on_click = function() game.audio:cycle_mode(); game:save_settings(); game.audio:play_sfx(7) end,

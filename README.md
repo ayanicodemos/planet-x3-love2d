@@ -60,7 +60,8 @@ love .
 
 | What | Keys / Mouse |
 |---|---|
-| Move unit / cursor | Arrow keys |
+| Pan camera (Modern) / Move unit (Classic) | Arrow keys (or edge scroll / middle-drag / minimap in Modern) |
+| Toggle Modern / Classic controls | `CTRL` in `GAME SETTINGS...` or `ESC` menu |
 | Select unit / box-select squad / click command | Left click or drag (or `Enter`) |
 | Move squad / attack enemy / cancel | Right click |
 | Pan camera | Edge scroll, middle-click drag, or click minimap |

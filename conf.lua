@@ -12,6 +12,8 @@ function love.conf(t)
     t.window.minwidth = 320
     t.window.minheight = 200
     t.window.resizable = true
+    t.window.fullscreen = true
+    t.window.fullscreentype = "desktop"
     t.window.vsync = 1
 
     t.modules.joystick = false

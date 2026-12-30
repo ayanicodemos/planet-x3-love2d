@@ -60,7 +60,8 @@ love .
 
 | Ação | Tecla / Mouse |
 |---|---|
-| Mover unidade / cursor | Setas |
+| Mover câmera (Modern) / Andar com unidade (Classic) | Setas (ou bordas / botão do meio / minimapa no Modern) |
+| Trocar controles Modern / Classic | `CTRL` em `GAME SETTINGS...` ou no menu `ESC` |
 | Selecionar / caixa de grupo / clicar comando | Botão esquerdo ou arrastar (ou `Enter`) |
 | Mover grupo / atacar inimigo / cancelar | Botão direito |
 | Mover câmera | Bordas da tela, botão do meio ou minimapa |

@@ -456,6 +456,8 @@ function M:update_minimap(game)
 end
 
 function M:render_mouse_cursor(game)
+    -- In Classic mode, hide the mouse cursor during gameplay (keep it on menus)
+    if game.control_mode == "classic" and game.state == "playing" then return end
     local vx, vy = self.mouse_vx, self.mouse_vy
     if vx < 0 or vy < 0 or vx >= self.vw or vy >= self.vh then return end
     love.graphics.setColor(1, 1, 1, 1)
@@ -630,83 +632,88 @@ function M:render_gameplay(game)
             end
         end
 
-        -- Draw HP bars on damaged units/buildings (or selected/hovered unit)
-        for i = 0, 195 do
-            local ut = game.unit_type[i]
-            if ut ~= 0 then
-                local cx = game.unit_x[i] - ox
-                local cy = game.unit_y[i] - oy
-                if cx >= 0 and cx < tw and cy >= 0 and cy < th then
-                    local max_hp = MAX_HP[ut] or 100
-                    local hp = game.unit_health[i] or max_hp
-                    local is_hovered = (game.hover_cx == cx and game.hover_cy == cy)
-                    local is_sel = (i == su) or (game.selected_group and game.selected_group[i])
-                    if hp < max_hp or is_hovered or is_sel then
-                        local is_big = (i >= 20 and i < 64) or (i >= 128 and ut ~= 30 and ut ~= 34)
-                        local bw = is_big and 28 or 14
-                        local px = lay.pf_x + cx * 16 + (is_big and 2 or 1)
-                        local py = lay.pf_y + cy * 16 + 1
-                        local ratio = math.max(0, math.min(1, hp / max_hp))
-                        local fill_w = math.max(1, math.floor(bw * ratio))
-                        local col = (ratio > 0.6) and 11 or ((ratio > 0.3) and 10 or 9)
-                        set_pal_color(M.C.BLACK)
-                        love.graphics.rectangle("fill", px - 1, py - 1, bw + 2, 3)
-                        set_pal_color(col)
-                        love.graphics.rectangle("fill", px, py, fill_w, 1)
-                    end
-                end
-            end
-        end
+        local is_modern = (game.control_mode == "modern")
 
-        -- Draw selected squad brackets (box select group)
-        if game.selected_group then
-            for u, _ in pairs(game.selected_group) do
-                if game.unit_type[u] ~= 0 then
-                    local cx = game.unit_x[u] - ox
-                    local cy = game.unit_y[u] - oy
+        -- Modern-only overlays: HP bars, squad brackets, click pings, box select, tile hover
+        if is_modern then
+            -- Draw HP bars on damaged units/buildings (or selected/hovered unit)
+            for i = 0, 195 do
+                local ut = game.unit_type[i]
+                if ut ~= 0 then
+                    local cx = game.unit_x[i] - ox
+                    local cy = game.unit_y[i] - oy
                     if cx >= 0 and cx < tw and cy >= 0 and cy < th then
-                        self:draw_cursor(cx, cy, false, 11)
+                        local max_hp = MAX_HP[ut] or 100
+                        local hp = game.unit_health[i] or max_hp
+                        local is_hovered = (game.hover_cx == cx and game.hover_cy == cy)
+                        local is_sel = (i == su) or (game.selected_group and game.selected_group[i])
+                        if hp < max_hp or is_hovered or is_sel then
+                            local is_big = (i >= 20 and i < 64) or (i >= 128 and ut ~= 30 and ut ~= 34)
+                            local bw = is_big and 28 or 14
+                            local px = lay.pf_x + cx * 16 + (is_big and 2 or 1)
+                            local py = lay.pf_y + cy * 16 + 1
+                            local ratio = math.max(0, math.min(1, hp / max_hp))
+                            local fill_w = math.max(1, math.floor(bw * ratio))
+                            local col = (ratio > 0.6) and 11 or ((ratio > 0.3) and 10 or 9)
+                            set_pal_color(M.C.BLACK)
+                            love.graphics.rectangle("fill", px - 1, py - 1, bw + 2, 3)
+                            set_pal_color(col)
+                            love.graphics.rectangle("fill", px, py, fill_w, 1)
+                        end
                     end
                 end
             end
-        end
 
-        -- Draw animated click order pings (green = move, red = attack)
-        if game.pings then
-            for _, ping in ipairs(game.pings) do
-                local cx = ping.x - ox
-                local cy = ping.y - oy
-                if cx >= 0 and cx < tw and cy >= 0 and cy < th then
-                    local px = lay.pf_x + cx * 16 + 8
-                    local py = lay.pf_y + cy * 16 + 8
-                    local rad = math.max(2, math.floor(ping.t * 14))
-                    set_pal_color(ping.kind == "attack" and 9 or 11)
-                    love.graphics.rectangle("line", px - rad + 0.5, py - rad + 0.5, rad * 2 - 1, rad * 2 - 1)
+            -- Draw selected squad brackets (box select group)
+            if game.selected_group then
+                for u, _ in pairs(game.selected_group) do
+                    if game.unit_type[u] ~= 0 then
+                        local cx = game.unit_x[u] - ox
+                        local cy = game.unit_y[u] - oy
+                        if cx >= 0 and cx < tw and cy >= 0 and cy < th then
+                            self:draw_cursor(cx, cy, false, 11)
+                        end
+                    end
                 end
             end
-        end
 
-        -- Draw box-select drag rectangle
-        if game.box_drag and game.box_drag.active then
-            local b = game.box_drag
-            local rx = math.min(b.x1, b.x2)
-            local ry = math.min(b.y1, b.y2)
-            local rw = math.abs(b.x2 - b.x1)
-            local rh = math.abs(b.y2 - b.y1)
-            if rw >= 3 or rh >= 3 then
-                set_pal_color(11, 0.18)
-                love.graphics.rectangle("fill", rx, ry, rw, rh)
-                set_pal_color(11, 1.0)
-                love.graphics.rectangle("line", rx + 0.5, ry + 0.5, rw, rh)
+            -- Draw animated click order pings (green = move, red = attack)
+            if game.pings then
+                for _, ping in ipairs(game.pings) do
+                    local cx = ping.x - ox
+                    local cy = ping.y - oy
+                    if cx >= 0 and cx < tw and cy >= 0 and cy < th then
+                        local px = lay.pf_x + cx * 16 + 8
+                        local py = lay.pf_y + cy * 16 + 8
+                        local rad = math.max(2, math.floor(ping.t * 14))
+                        set_pal_color(ping.kind == "attack" and 9 or 11)
+                        love.graphics.rectangle("line", px - rad + 0.5, py - rad + 0.5, rad * 2 - 1, rad * 2 - 1)
+                    end
+                end
             end
-        end
 
-        -- Subtle mouse tile hover highlight in normal playing mode
-        if game.state == "playing" and not game.browse_mode
-           and not (game.box_drag and game.box_drag.active)
-           and game.hover_cx and game.hover_cx >= 0 and game.hover_cx < tw
-           and game.hover_cy and game.hover_cy >= 0 and game.hover_cy < th then
-            self:draw_cursor(game.hover_cx, game.hover_cy, false, M.C.GRAY_LIGHT)
+            -- Draw box-select drag rectangle
+            if game.box_drag and game.box_drag.active then
+                local b = game.box_drag
+                local rx = math.min(b.x1, b.x2)
+                local ry = math.min(b.y1, b.y2)
+                local rw = math.abs(b.x2 - b.x1)
+                local rh = math.abs(b.y2 - b.y1)
+                if rw >= 3 or rh >= 3 then
+                    set_pal_color(11, 0.18)
+                    love.graphics.rectangle("fill", rx, ry, rw, rh)
+                    set_pal_color(11, 1.0)
+                    love.graphics.rectangle("line", rx + 0.5, ry + 0.5, rw, rh)
+                end
+            end
+
+            -- Subtle mouse tile hover highlight in normal playing mode
+            if game.state == "playing" and not game.browse_mode
+               and not (game.box_drag and game.box_drag.active)
+               and game.hover_cx and game.hover_cx >= 0 and game.hover_cx < tw
+               and game.hover_cy and game.hover_cy >= 0 and game.hover_cy < th then
+                self:draw_cursor(game.hover_cx, game.hover_cy, false, M.C.GRAY_LIGHT)
+            end
         end
 
         -- Draw browse cursor or selected unit highlight
@@ -721,8 +728,8 @@ function M:render_gameplay(game)
             end
         end
 
-        -- Live clickable minimap (floating bottom-right in dynamic mode)
-        if lay.dynamic and game.show_minimap and lay.vw >= 380 and (hby - 10) >= 80 then
+        -- Live clickable minimap (modern + dynamic mode only)
+        if is_modern and lay.dynamic and game.show_minimap and lay.vw >= 380 and (hby - 10) >= 80 then
             self.minimap_timer = self.minimap_timer - 1
             if self.minimap_timer <= 0 then
                 self:update_minimap(game)

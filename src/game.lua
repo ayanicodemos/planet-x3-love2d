@@ -69,6 +69,7 @@ function M.new(renderer, audio)
     self.mirror_h = false
     self.mirror_v = false
     self.screen_width = 19   -- 19=STD, 11=REDUCED (classic mode)
+    self.control_mode = "modern" -- "modern" (RTS camera + mouse) or "classic" (pure DOS controls)
     self.dynamic_view = true -- true=dynamic widescreen playfield, false=classic 320x200
     self.view_tiles_w = 19
     self.view_tiles_h = 9
@@ -85,6 +86,8 @@ function M.new(renderer, audio)
     self.pan_accum_y = 0
     self.edge_accum_x = 0
     self.edge_accum_y = 0
+    self.key_cam_x = 0
+    self.key_cam_y = 0
     self.minimap_dragging = false
     self.box_drag = { active = false, x1 = 0, y1 = 0, x2 = 0, y2 = 0 }
     self.selected_group = nil
@@ -93,6 +96,7 @@ function M.new(renderer, audio)
 
     -- Load persisted user preferences
     local cfg = settings.load()
+    self.control_mode = (cfg.control_mode == "classic") and "classic" or "modern"
     self.dynamic_view = cfg.dynamic_view
     self.edge_scroll  = cfg.edge_scroll
     self.show_minimap = cfg.minimap
@@ -165,6 +169,7 @@ function M:save_settings()
     settings.save({
         audio_mode   = self.audio.mode,
         color_mode   = self.renderer.color_mode,
+        control_mode = self.control_mode,
         dynamic_view = self.dynamic_view,
         zoom         = self.renderer.zoom,
         music_on     = self.audio.music_on,
@@ -175,6 +180,22 @@ function M:save_settings()
         scanlines    = self.renderer.scanlines,
         minimap      = self.show_minimap,
     })
+end
+
+function M:toggle_control_mode()
+    if self.control_mode == "modern" then
+        self.control_mode = "classic"
+        self.selected_group = nil
+        self.box_drag.active = false
+        self.panning = false
+        self.minimap_dragging = false
+        self.pings = {}
+        self.hover_cx, self.hover_cy, self.hover_cmd_row = nil, nil, nil
+        self:find_map_offset()
+    else
+        self.control_mode = "modern"
+    end
+    self:save_settings()
 end
 
 function M:add_ping(tx, ty, kind)
@@ -529,36 +550,64 @@ function M:update(dt)
         end
     end
 
-    -- Smooth RTS edge scrolling when playing (if enabled & mouse is inside window)
-    if self.state == "playing" and self.edge_scroll and not self.panning and not self.minimap_dragging
-       and love.window.hasMouseFocus() then
+    -- Smooth camera panning in Modern mode (arrow keys + optional edge scrolling)
+    if self.state == "playing" and self.control_mode == "modern" then
         local lay = self.renderer.layout
-        local vx, vy = self.renderer.mouse_vx, self.renderer.mouse_vy
-        local margin = 10
-        local speed = 22 * dt -- tiles per second
-        local ex, ey = 0, 0
-        if vx >= 0 and vx < lay.vw and vy >= 0 and vy < lay.vh then
-            if vx < margin then ex = -speed
-            elseif vx > lay.vw - margin then ex = speed end
-            if vy < margin then ey = -speed
-            elseif vy > lay.vh - margin then ey = speed end
-        end
-        if ex ~= 0 or ey ~= 0 then
-            self.edge_accum_x = self.edge_accum_x + ex
-            self.edge_accum_y = self.edge_accum_y + ey
-            local sx = (self.edge_accum_x >= 1) and 1 or ((self.edge_accum_x <= -1) and -1 or 0)
-            local sy = (self.edge_accum_y >= 1) and 1 or ((self.edge_accum_y <= -1) and -1 or 0)
-            if sx ~= 0 or sy ~= 0 then
-                self.edge_accum_x = self.edge_accum_x - sx
-                self.edge_accum_y = self.edge_accum_y - sy
-                local max_ox = math.max(0, 256 - lay.tiles_w)
-                local max_oy = math.max(0, 128 - lay.tiles_h)
-                self.map_offs_x = math.max(0, math.min(max_ox, self.map_offs_x + sx))
-                self.map_offs_y = math.max(0, math.min(max_oy, self.map_offs_y + sy))
+        local max_ox = math.max(0, 256 - lay.tiles_w)
+        local max_oy = math.max(0, 128 - lay.tiles_h)
+
+        -- Arrow keys control the camera smoothly in Modern mode
+        if not self.browse_mode and not self.build_menu_page then
+            local kx, ky = 0, 0
+            if love.keyboard.isDown("left")  then kx = kx - 1 end
+            if love.keyboard.isDown("right") then kx = kx + 1 end
+            if love.keyboard.isDown("up")    then ky = ky - 1 end
+            if love.keyboard.isDown("down")  then ky = ky + 1 end
+            if kx ~= 0 or ky ~= 0 then
+                local kspeed = 24 * dt
+                self.key_cam_x = self.key_cam_x + kx * kspeed
+                self.key_cam_y = self.key_cam_y + ky * kspeed
+                local sx = (self.key_cam_x >= 1) and 1 or ((self.key_cam_x <= -1) and -1 or 0)
+                local sy = (self.key_cam_y >= 1) and 1 or ((self.key_cam_y <= -1) and -1 or 0)
+                if sx ~= 0 or sy ~= 0 then
+                    self.key_cam_x = self.key_cam_x - sx
+                    self.key_cam_y = self.key_cam_y - sy
+                    self.map_offs_x = math.max(0, math.min(max_ox, self.map_offs_x + sx))
+                    self.map_offs_y = math.max(0, math.min(max_oy, self.map_offs_y + sy))
+                end
+            else
+                self.key_cam_x = 0
+                self.key_cam_y = 0
             end
-        else
-            self.edge_accum_x = 0
-            self.edge_accum_y = 0
+        end
+
+        -- Edge scrolling
+        if self.edge_scroll and not self.panning and not self.minimap_dragging and love.window.hasMouseFocus() then
+            local vx, vy = self.renderer.mouse_vx, self.renderer.mouse_vy
+            local margin = 10
+            local speed = 22 * dt
+            local ex, ey = 0, 0
+            if vx >= 0 and vx < lay.vw and vy >= 0 and vy < lay.vh then
+                if vx < margin then ex = -speed
+                elseif vx > lay.vw - margin then ex = speed end
+                if vy < margin then ey = -speed
+                elseif vy > lay.vh - margin then ey = speed end
+            end
+            if ex ~= 0 or ey ~= 0 then
+                self.edge_accum_x = self.edge_accum_x + ex
+                self.edge_accum_y = self.edge_accum_y + ey
+                local sx = (self.edge_accum_x >= 1) and 1 or ((self.edge_accum_x <= -1) and -1 or 0)
+                local sy = (self.edge_accum_y >= 1) and 1 or ((self.edge_accum_y <= -1) and -1 or 0)
+                if sx ~= 0 or sy ~= 0 then
+                    self.edge_accum_x = self.edge_accum_x - sx
+                    self.edge_accum_y = self.edge_accum_y - sy
+                    self.map_offs_x = math.max(0, math.min(max_ox, self.map_offs_x + sx))
+                    self.map_offs_y = math.max(0, math.min(max_oy, self.map_offs_y + sy))
+                end
+            else
+                self.edge_accum_x = 0
+                self.edge_accum_y = 0
+            end
         end
     end
 
@@ -1476,6 +1525,7 @@ function M:get_active_menu_items()
             "CLIMATE:" .. (CLIMATE_NAMES[ts] or "GRASSY  "),
             "AUDIO:" .. self.audio:get_mode_label() .. "   ",
             "COLOR:" .. self.renderer:get_color_mode_label() .. "  ",
+            "CTRL:" .. (self.control_mode == "modern" and "MODERN     " or "CLASSIC    "),
         }
     elseif self.state == "game_menu" then
         return {
@@ -1483,6 +1533,7 @@ function M:get_active_menu_items()
             "   SAVE GAME    ",
             "   LOAD GAME    ",
             "  VIEW:" .. (self.dynamic_view and "DYNAMIC  " or "CLASSIC  "),
+            "  CTRL:" .. (self.control_mode == "modern" and "MODERN   " or "CLASSIC  "),
             " COLOR:" .. self.renderer:get_color_mode_label() .. " ",
             "EDGE SCRL-" .. (self.edge_scroll and "ON    " or "OFF   "),
             "CRT LINES-" .. (self.renderer.scanlines and "ON    " or "OFF   "),
@@ -1647,9 +1698,10 @@ function M:cycle_unit(dir)
     for _ = 1, 20 do
         cur = (cur + dir) % 20
         if self.unit_type[cur] ~= 0 then
+            self.selected_group = nil
             self.selected_unit = cur
             self.hilite_mode = 6
-            self:find_map_offset()
+            if self.control_mode == "classic" then self:find_map_offset() end
             self.audio:play_sfx(13)
             return
         end
@@ -1665,9 +1717,10 @@ function M:cycle_building(dir)
         cur = cur + dir
         if cur > 63 then cur = 20 elseif cur < 20 then cur = 63 end
         if self.unit_type[cur] ~= 0 and self.unit_type[cur] ~= 23 then
+            self.selected_group = nil
             self.selected_unit = cur
             self.hilite_mode = 6
-            self:find_map_offset()
+            if self.control_mode == "classic" then self:find_map_offset() end
             self.audio:play_sfx(13)
             return
         end
@@ -1894,17 +1947,21 @@ function M:keypressed(key)
         self.menu_sel = 1
         self.audio:play_sfx(9)
     elseif key == "up" or key == "down" or key == "left" or key == "right" then
-        if su <= 19 and ut ~= 0 and (ai == 0 or ai == 38 or ai == 43) then
-            local dx = (key == "left" and -1) or (key == "right" and 1) or 0
-            local dy = (key == "up" and -1) or (key == "down" and 1) or 0
-            if self:move_unit(su, dx, dy, true) then
-                self.audio:play_sfx(17)
+        if self.control_mode == "classic" then
+            -- Classic DOS: arrows drive the selected unit & snap camera
+            if su <= 19 and ut ~= 0 and (ai == 0 or ai == 38 or ai == 43) then
+                local dx = (key == "left" and -1) or (key == "right" and 1) or 0
+                local dy = (key == "up" and -1) or (key == "down" and 1) or 0
+                if self:move_unit(su, dx, dy, true) then
+                    self.audio:play_sfx(17)
+                end
             end
         end
+        -- In Modern mode, arrows smoothly pan the camera in update(dt)
     elseif key == "c" then
         self:find_map_offset()
         self.hilite_mode = 6
-    elseif key == "n" then
+    elseif key == "n" and self.control_mode == "modern" then
         self.show_minimap = not self.show_minimap
         self:save_settings()
         self.audio:play_sfx(7)
@@ -1914,9 +1971,10 @@ function M:keypressed(key)
             local ax, ay = self:adjust_co_for_building(tx, ty)
             local found = self:find_unit_at(ax, ay)
             if found then
+                self.selected_group = nil
                 self.selected_unit = found
                 self.hilite_mode = 6
-                self:find_map_offset()
+                if self.control_mode == "classic" then self:find_map_offset() end
                 self.audio:play_sfx(13)
             elseif su <= 19 and (ai == 0 or ai == 43) then
                 -- Send unit to destination
@@ -1924,6 +1982,7 @@ function M:keypressed(key)
                 self.unit_dest_y[su] = ty
                 self.unit_gen_a[su] = ai
                 self.unit_ai[su] = 5
+                self.unit_paths[su] = nil
                 self.unit_timer[su] = 2
                 self.audio:play_sfx(18)
             end
@@ -1946,9 +2005,10 @@ function M:keypressed(key)
         else
             local target = self.hotkeys[idx]
             if target and self.unit_type[target] ~= 0 then
+                self.selected_group = nil
                 self.selected_unit = target
                 self.hilite_mode = 6
-                self:find_map_offset()
+                if self.control_mode == "classic" then self:find_map_offset() end
                 self.audio:play_sfx(13)
             else
                 self:write_message("NO UNITS FOUND")
@@ -2146,6 +2206,9 @@ function M:activate_menu_item()
             self.renderer:cycle_color_mode()
             self:save_settings()
             self.audio:play_sfx(7)
+        elseif sel == 8 then
+            self:toggle_control_mode()
+            self.audio:play_sfx(7)
         end
     elseif self.state == "game_menu" then
         if sel == 1 then
@@ -2166,26 +2229,29 @@ function M:activate_menu_item()
         elseif sel == 4 then
             self.dynamic_view = not self.dynamic_view
             self.renderer:compute_layout(self)
-            self:find_map_offset()
+            if self.control_mode == "classic" then self:find_map_offset() end
             self:save_settings()
             self.audio:play_sfx(7)
         elseif sel == 5 then
+            self:toggle_control_mode()
+            self.audio:play_sfx(7)
+        elseif sel == 6 then
             self.renderer:cycle_color_mode()
             self:save_settings()
             self.audio:play_sfx(7)
-        elseif sel == 6 then
+        elseif sel == 7 then
             self.edge_scroll = not self.edge_scroll
             self:save_settings()
             self.audio:play_sfx(7)
-        elseif sel == 7 then
+        elseif sel == 8 then
             self.renderer.scanlines = not self.renderer.scanlines
             self:save_settings()
             self.audio:play_sfx(7)
-        elseif sel == 8 then
+        elseif sel == 9 then
             self.audio:cycle_mode()
             self:save_settings()
             self.audio:play_sfx(7)
-        elseif sel == 9 then
+        elseif sel == 10 then
             if self.audio.music_on then
                 if self.audio.music_vol <= 25 then
                     self.audio:set_music_on(false)
@@ -2198,7 +2264,7 @@ function M:activate_menu_item()
             end
             self:save_settings()
             self.audio:play_sfx(7)
-        elseif sel == 10 then
+        elseif sel == 11 then
             if self.audio.sfx_on then
                 if self.audio.sfx_vol <= 25 then
                     self.audio.sfx_on = false
@@ -2211,7 +2277,7 @@ function M:activate_menu_item()
             end
             self:save_settings()
             self.audio:play_sfx(7)
-        elseif sel == 11 then
+        elseif sel == 12 then
             self.state = "intro"
             self.menu_sel = 1
             self.audio:play_music(0)
@@ -2239,7 +2305,7 @@ function M:mousemoved(vx, vy, dx, dy)
         return
     end
 
-    if self.state ~= "playing" then
+    if self.state ~= "playing" or self.control_mode == "classic" then
         self.hover_cx, self.hover_cy, self.hover_cmd_row = nil, nil, nil
         return
     end
@@ -2408,7 +2474,7 @@ function M:mousepressed(vx, vy, button)
         return
     end
 
-    if self.state ~= "playing" then return end
+    if self.state ~= "playing" or self.control_mode == "classic" then return end
 
     if button == 3 then
         self.panning = true

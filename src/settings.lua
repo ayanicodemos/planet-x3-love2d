@@ -8,6 +8,7 @@ local FILENAME = "px3_settings.txt"
 local DEFAULTS = {
     audio_mode   = "win95",
     color_mode   = "vga",
+    control_mode = "modern",
     dynamic_view = true,
     zoom         = 2,
     music_on     = true,

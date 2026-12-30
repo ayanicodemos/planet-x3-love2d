@@ -703,8 +703,7 @@ function M:run_unit_ai(u, ai)
     elseif ai == 11 then -- Projectile
         self:ai_projectile(u)
 
-    elseif ai == 12 then -- Small explosion cleanup
-        self:map_set(self.unit_x[u], self.unit_y[u], self.unit_tile_under[u])
+    elseif ai == 12 then -- Small explosion cleanup (overlay only, never touches map)
         self.unit_type[u] = 0
         self.unit_ai[u] = 0
 
@@ -963,11 +962,6 @@ function M:ai_projectile(p)
     local dx = self.unit_dest_x[p] - px
     local dy = self.unit_dest_y[p] - py
 
-    -- Restore map tile if projectile overwrote it
-    if self:map_get(px, py) == self.unit_tile[p] then
-        self:map_set(px, py, self.unit_tile_under[p])
-    end
-
     if dx == 0 and dy == 0 then
         -- Hit!
         local dmg = self.unit_gen_a[p]
@@ -990,12 +984,10 @@ function M:ai_projectile(p)
                 end
             end
         end
-        -- Turn into small explosion
+        -- Turn into small explosion overlay (does not overwrite map tiles, so moving units can never be cloned)
         self.unit_type[p] = 29
         self.unit_ai[p] = 12
         self.unit_tile[p] = 0xA4
-        self.unit_tile_under[p] = self:map_get(px, py)
-        self:map_set(px, py, 0xA4)
         self.unit_timer[p] = 4
         self.audio:play_sfx(2)
         return
@@ -1003,12 +995,8 @@ function M:ai_projectile(p)
 
     local sx = dx > 0 and 1 or (dx < 0 and -1 or 0)
     local sy = dy > 0 and 1 or (dy < 0 and -1 or 0)
-    px = px + sx
-    py = py + sy
-    self.unit_x[p] = px
-    self.unit_y[p] = py
-    self.unit_tile_under[p] = self:map_get(px, py)
-    self:map_set(px, py, self.unit_tile[p])
+    self.unit_x[p] = px + sx
+    self.unit_y[p] = py + sy
 end
 
 function M:damage_unit(u, dmg)

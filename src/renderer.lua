@@ -534,9 +534,18 @@ function M:render_gameplay(game)
             end
         end
 
-        -- Draw nuclear missiles / flying objects
+        -- Draw projectiles, small explosions, and nuclear missiles as overlay sprites
         for i = 196, 211 do
-            if game.unit_type[i] == 31 then
+            local ut = game.unit_type[i]
+            if ut == 28 or ut == 29 then
+                local cx = game.unit_x[i] - ox
+                local cy = game.unit_y[i] - oy
+                if cx >= 0 and cx < tw and cy >= 0 and cy < th then
+                    local px = lay.pf_x + cx * 16
+                    local py = lay.pf_y + cy * 16
+                    self:draw_tile(ts, game.unit_tile[i], px, py, true)
+                end
+            elseif ut == 31 then
                 local mx = game.unit_x[i]
                 local my = game.unit_y[i]
                 local h = game.unit_gen_a[i]

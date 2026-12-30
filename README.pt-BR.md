@@ -5,8 +5,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Tela inicial do Planet X3 no Linux com LÖVE2D" width="460">
-  <img src="docs/gameplay.png" alt="Gameplay widescreen do Planet X3 no Linux com LÖVE2D" width="460">
+  <img src="docs/screenshot.png" alt="Tela inicial do Planet X3 no Linux com LÖVE2D" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/gameplay.png" alt="Gameplay widescreen do Planet X3 com Fog of War e ícones de ação em pixel art no Linux com LÖVE2D" width="100%">
 </p>
 
 Sempre quis jogar **Planet X3** (o clássico RTS de MS-DOS do *The 8-Bit Guy*) numa janela normal no Linux, Windows ou macOS sem ter que ficar brigando com configuração de DOSBox? Foi exatamente pra isso que esse port nasceu.
@@ -20,7 +23,7 @@ Ele foi portado a partir da engine open-source em Assembly 8086 ([`px3_ose`](htt
 ## O que tem de legal aqui
 
 * **Mapa dinâmico & câmera livre de RTS:** Redimensione a janela ou aperte `F11` pra tela cheia e o mapa cresce pra ocupar a tela toda (tipo uma TARDIS, maior por dentro). Role a câmera pelas **bordas da tela**, arrastando o **botão do meio** ou clicando/arrastando no **minimapa ao vivo** (`N` liga/desliga, `C` centraliza na unidade). Rodinha do mouse ajusta o zoom de 1× até 4×, e dá pra voltar pro clássico `320×200` no menu `ESC`.
-* **Mouse RTS completo + Auto-Ataque + Auto-Coleta + A\*:** Botão esquerdo seleciona ou **arrasta uma caixa** pra comandar um pelotão; botão direito move, **persegue e ataca inimigos automaticamente**, manda o **Builder coletar cristais/pedras sozinho pro Smelter** (esperando abrir vaga quando enche!) ou define **Rally Point** na Fábrica/HQ. Aperte `J` (ou clique na caixa de informações) pra pular direto pro alerta de ataque!
+* **Mouse RTS completo, barra de ícones + Auto-Ataque + Auto-Coleta + A\*:** Botão esquerdo seleciona ou **arrasta uma caixa** pra comandar um pelotão; botão direito move, **persegue e ataca inimigos automaticamente**, manda o **Builder coletar cristais/pedras sozinho pro Smelter** (esperando abrir vaga quando enche!) ou define **Rally Point** na Fábrica/HQ. No modo Modern, o painel de comandos vira uma **grade 4×2 de ícones em pixel art** (sprites reais das unidades/prédios + ícones de ação, contador de fila e tooltip de custo ao passar o mouse). Aperte `J` (ou clique na caixa de informações) pra pular direto pro alerta de ataque!
 * **9 modos de cores retrô + Scanlines CRT:** Aperte `F2` a qualquer hora pra testar VGA 256, EGA 16, CGA Composite, CGA CMY/RGY, Hercules Verde (modo Matrix instantâneo), Monitor Âmbar, CGA P&B ou Escala de Cinza — e `F3` pra ligar/desligar scanlines de monitor de tubo.
 * **5 modos de som ao vivo + volumes separados:** Alterne entre **Win95 Sound** (estéreo estilo Sound Blaster 16 / OPL3), **MSX Sound** (estilo MoonSound / OPL4 com brilho harmônico e reverb), **AdLib (OPL2)**, **Tandy (SN76489)** e **PC Speaker** nos menus, com volume independente pra Música/SFX e preferências salvas automaticamente.
 * **Fog of War, Caça (Fighter Jet) e Fila de Produção:** **Névoa de Guerra** opcional (deixa o Scout e o Radar muito úteis!), **Fighter Jets** construídos em Fábricas longe da água (voam sobre rios e montanhas!), **fila de criação de unidades** na Fábrica e HQ, barrinhas de progresso no mapa e velocidade **1×/1.5×/2×** (`F4`).

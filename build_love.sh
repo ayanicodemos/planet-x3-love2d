@@ -25,6 +25,7 @@ files = [
     "src/assets.lua",
     "src/audio.lua",
     "src/game.lua",
+    "src/icons.lua",
     "src/palette.lua",
     "src/pathfind.lua",
     "src/renderer.lua",

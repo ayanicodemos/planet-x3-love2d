@@ -5,8 +5,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Planet X3 title screen on Linux with LÖVE2D" width="460">
-  <img src="docs/gameplay.png" alt="Planet X3 widescreen gameplay on Linux with LÖVE2D" width="460">
+  <img src="docs/screenshot.png" alt="Planet X3 title screen on Linux with LÖVE2D" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/gameplay.png" alt="Planet X3 widescreen gameplay with Fog of War and pixel-art action icons on Linux with LÖVE2D" width="100%">
 </p>
 
 Ever wanted to play **Planet X3** (David Murray's awesome MS-DOS RTS) in a normal window on Linux, Windows, or macOS without messing around with DOSBox configs? That's basically why this exists.
@@ -20,7 +23,7 @@ It's a port of the open-source 8086 engine ([`px3_ose`](https://github.com/plane
 ## Stuff it does
 
 * **Bigger playfield & free RTS camera:** Resize the window or hit `F11` for fullscreen and the map expands to fill the screen (kinda like a TARDIS, bigger on the inside). Scroll with the **screen edges**, **middle-click drag**, or by clicking/dragging the **live minimap** (`N` to toggle, `C` to center on your selected unit). Mouse wheel zooms 1×–4×, or switch back to classic `320×200` in the `ESC` menu.
-* **Modern RTS mouse controls + A\* pathfinding:** Left-click selects a unit or **drag a box** to command a whole squad; right-click moves, **chases & auto-attacks enemies**, sends a **Builder to auto-harvest minerals to your Smelter** (waiting patiently when full!), or sets a **Factory/HQ Rally Point**. Press `J` (or click the info box) to jump straight to off-screen attack alerts.
+* **Modern RTS mouse controls, icon bar & A\* pathfinding:** Left-click selects a unit or **drag a box** to command a whole squad; right-click moves, **chases & auto-attacks enemies**, sends a **Builder to auto-harvest minerals to your Smelter** (waiting patiently when full!), or sets a **Factory/HQ Rally Point**. In Modern mode, the command panel switches to a **4×2 pixel-art icon grid** (real unit/building sprites + custom action icons, queue badges & hover cost tooltips). Press `J` (or click the info box) to jump straight to off-screen attack alerts.
 * **9 retro color modes + CRT scanlines:** Hit `F2` anytime for VGA 256, EGA 16, CGA Composite, CGA CMY/RGY, Hercules Green (instant Matrix mode), Amber CRT, CGA B&W, or Grayscale — plus `F3` for optional CRT scanlines.
 * **5 live sound chip modes & independent volumes:** Switch between **Win95 Sound** (stereo Sound Blaster 16 / OPL3-style), **MSX Sound** (MoonSound / OPL4-style stereo with harmonic shimmer & reverb), **AdLib (OPL2)**, **Tandy (SN76489)**, and **PC Speaker** right in the menus, with separate Music/SFX volume controls and automatic settings persistence.
 * **Fog of War, Fighter Jets & Build Queues:** Optional 3-state **Fog of War** (makes Scouts and Radar shine!), playable **Fighter Jets** from inland Factories (fly over water/mountains!), **unit production queues** on Factories & HQ, on-map progress bars, and **1×/1.5×/2× game speed** (`F4`).

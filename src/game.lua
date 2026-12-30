@@ -1967,6 +1967,156 @@ function M:get_visible_command_entries()
     return self:get_command_lines()
 end
 
+function M:can_afford_cost(cid)
+    if cid == nil then return true end
+    return self.qty_minerals >= (COST_MIN[cid] or 0)
+       and self.qty_gas >= (COST_GAS[cid] or 0)
+       and self.qty_energy >= (COST_NRG[cid] or 0)
+end
+
+function M:get_production_count(su, prod_ai)
+    if not su or not prod_ai then return 0 end
+    local count = (self.unit_ai[su] == prod_ai) and 1 or 0
+    local q = self.build_queue and self.build_queue[su]
+    if q then
+        for i = 1, #q do
+            if q[i].ai == prod_ai then count = count + 1 end
+        end
+    end
+    return count
+end
+
+--- Structured action buttons for the Modern 4x2 icon grid (max 8 slots).
+function M:get_command_actions()
+    if self.build_menu_page == 1 then
+        return {
+            { name = "SMELTER",      key = "e",      badge = "E", bldg_tile = 106, cost_id = 7 },
+            { name = "FACTORY",      key = "f",      badge = "F", bldg_tile = 104, cost_id = 5 },
+            { name = "PWR STATION",  key = "p",      badge = "P", bldg_tile = 120, cost_id = 1 },
+            { name = "SOLAR PANEL",  key = "s",      badge = "S", bldg_tile = 122, cost_id = 2 },
+            { name = "GAS REFINERY", key = "g",      badge = "G", bldg_tile = 126, cost_id = 3 },
+            { name = "MORE BLDGS",   key = "return", badge = ">", icon = "more",   hint = "ENTER: PAGE 2" },
+            { name = "CANCEL BUILD", key = "escape", badge = "X", icon = "abort",  hint = "ESC / R-CLICK", danger = true },
+        }
+    elseif self.build_menu_page == 2 then
+        return {
+            { name = "RADAR STAT",   key = "r",      badge = "R", bldg_tile = 108, cost_id = 4 },
+            { name = "MISSILE SILO", key = "m",      badge = "M", bldg_tile = 138, cost_id = 6 },
+            { name = "HEADQUARTERS", key = "h",      badge = "H", bldg_tile = 124, cost_id = 0 },
+            { name = "PREV BLDGS",   key = "return", badge = "<", icon = "more",   hint = "ENTER: PAGE 1" },
+            { name = "CANCEL BUILD", key = "escape", badge = "X", icon = "abort",  hint = "ESC / R-CLICK", danger = true },
+        }
+    end
+
+    local su = self.selected_unit
+    local ut = self.unit_type[su]
+    if ut == 0 then return {} end
+    local ai = self.unit_ai[su]
+
+    local is_prod_bldg = (ut == 25 or ut == 20)
+    if ai ~= 0 and ai ~= 38 and ai ~= 23 and ai ~= 4 and not is_prod_bldg then
+        if CANABORT[ai] then
+            return {
+                { name = "ABORT ORDER", key = "a", badge = "A", icon = "abort", hint = "KEY:A CANCEL", danger = true },
+            }
+        end
+        return {}
+    end
+
+    if ai == 23 then
+        return {
+            { name = "ASSAULT MODE", key = "a", badge = "A", tile = 0x8C, hint = "KEY:A UNPACK" },
+        }
+    end
+
+    if ut == 1 then -- Builder
+        return {
+            { name = "BUILD BLDG",   key = "b", badge = "B", icon = "build",    hint = "KEY:B BLDG MENU" },
+            { name = "BULLDOZE",     key = "z", badge = "Z", icon = "bulldoze", hint = "KEY:Z CLEAR" },
+            { name = "PICKUP ROCK",  key = "p", badge = "P", icon = "pickup",   hint = "AUTO HARVEST" },
+            { name = "DROP OFF",     key = "d", badge = "D", icon = "dropoff",  hint = "KEY:D UNLOAD" },
+            { name = "BRICK WALL",   key = "w", badge = "W", tile = 0x6F, opaque = true, cost_id = 11 },
+            { name = "BRIDGE",       key = "v", badge = "V", tile = 0x1B, opaque = true, cost_id = 12 },
+        }
+    elseif ut == 2 then -- Tank
+        return {
+            { name = "AUTO ATTACK",   key = "space", badge = "*", icon = "auto_attack",   hint = "SPACE / R-CLK" },
+            { name = "MANUAL ATTACK", key = "m",     badge = "M", icon = "manual_attack", hint = "KEY:M AIM TILE" },
+            { name = "SELF DESTRUCT", key = "d",     badge = "D", icon = "self_destruct", hint = "KEY:D DETONATE", danger = true },
+        }
+    elseif ut == 3 then -- Heavy Tank
+        return {
+            { name = "ATTACK TARGET", key = "space", badge = "*", icon = "auto_attack", hint = "SPACE / R-CLK" },
+            { name = "SENTRY MODE",   key = "s",     badge = "S", tile = 0x94,          hint = "KEY:S DEPLOY" },
+        }
+    elseif ut == 4 or ut == 10 then -- Frigate / Fighter Jet
+        return {
+            { name = "ATTACK TARGET", key = "space", badge = "*", icon = "auto_attack", hint = "SPACE / R-CLK" },
+        }
+    elseif ut == 9 then -- Scout
+        return {
+            { name = "MANUAL ATTACK", key = "m", badge = "M", icon = "manual_attack", hint = "KEY:M AIM TILE" },
+        }
+    elseif ut == 20 then -- HQ
+        local acts = {
+            { name = "INFANTRY", key = "i", badge = "I", tile = 0x52, cost_id = 12, prod_ai = 42 },
+        }
+        if ai == 42 then
+            acts[#acts + 1] = { name = "ABORT QUEUE", key = "a", badge = "A", icon = "abort", hint = "REFUNDS QUEUE", danger = true }
+        end
+        return acts
+    elseif ut == 21 then -- Radar
+        return {
+            { name = "METALLIC SCAN", key = "m", badge = "M", icon = "radar_metal", cost_id = 15 },
+            { name = "HYDROSCAN",     key = "h", badge = "H", icon = "radar_hydro", cost_id = 15 },
+            { name = "THERMAL SCAN",  key = "t", badge = "T", icon = "radar_therm", cost_id = 15 },
+            { name = "OSCILLATE",     key = "o", badge = "O", icon = "radar_osc",   cost_id = 15 },
+        }
+    elseif ut == 25 then -- Factory
+        local wx = self:find_delivery_location(su, true)
+        local acts = {
+            { name = "BUILDER",    key = "b", badge = "B", tile = 0x50, cost_id = 8,  prod_ai = 6 },
+            { name = "LIGHT TANK", key = "t", badge = "T", tile = 0x58, cost_id = 9,  prod_ai = 7 },
+            { name = "HEAVY TANK", key = "h", badge = "H", tile = 0x8C, cost_id = 10, prod_ai = 22 },
+            wx and { name = "FRIGATE",     key = "f", badge = "F", tile = 0x5E, cost_id = 14, prod_ai = 24 }
+                or { name = "FIGHTER JET", key = "f", badge = "F", tile = 0x5A, cost_id = 14, prod_ai = 40 },
+            { name = "SCOUT CAR",  key = "s", badge = "S", tile = 0x54, cost_id = 8,  prod_ai = 41 },
+        }
+        if ai ~= 0 then
+            acts[#acts + 1] = { name = "ABORT QUEUE", key = "a", badge = "A", icon = "abort", hint = "REFUNDS QUEUE", danger = true }
+        end
+        return acts
+    elseif ut == 26 then -- Missile Silo
+        local armed = (self.unit_gen_a[su] ~= 0)
+        if armed then
+            return {
+                { name = "LAUNCH NUKE", key = "l", badge = "L", icon = "launch", hint = "R-CLK SETS TGT", danger = true },
+            }
+        else
+            return {
+                { name = "BUILD NUKE",  key = "b", badge = "B", icon = "build_nuke", cost_id = 13 },
+            }
+        end
+    end
+    return {}
+end
+
+function M:get_hovered_command_info()
+    if self.control_mode ~= "modern" or not self.hover_cmd_row then return nil end
+    local acts = self:get_command_actions()
+    local a = acts[self.hover_cmd_row]
+    if not a then return nil end
+    local cid = a.cost_id
+    return {
+        name = a.name,
+        hint = a.hint,
+        has_cost = (cid ~= nil),
+        min = cid and (COST_MIN[cid] or 0) or 0,
+        gas = cid and (COST_GAS[cid] or 0) or 0,
+        nrg = cid and (COST_NRG[cid] or 0) or 0,
+    }
+end
+
 function M:get_hovered_cost_preview()
     if self.control_mode ~= "modern" or not self.hover_cmd_row then return nil end
     local entries = self:get_visible_command_entries()
@@ -2777,11 +2927,13 @@ function M:mousemoved(vx, vy, dx, dy)
         end
     end
 
-    -- Command window hover
+    -- Command window hover (4x2 icon grid in Modern mode)
     local cmd_x = hx + 224
     local cmd_y = by_off + 164
     if vx >= cmd_x and vx < cmd_x + 96 and vy >= cmd_y and vy < cmd_y + 36 then
-        self.hover_cmd_row = math.floor((vy - cmd_y) / 6) + 1
+        local col = math.floor((vx - cmd_x) / 24)
+        local row = math.floor((vy - cmd_y) / 18)
+        self.hover_cmd_row = row * 4 + col + 1
     else
         self.hover_cmd_row = nil
     end
@@ -2959,15 +3111,17 @@ function M:mousepressed(vx, vy, button)
         return
     end
 
-    -- Left-click on Command Window buttons (bottom-right panel)
+    -- Left-click on Command Window buttons (4x2 icon grid in Modern mode)
     local cmd_x = hx + 224
     local cmd_y = by_off + 164
     if button == 1 and vx >= cmd_x and vx < cmd_x + 96 and vy >= cmd_y and vy < cmd_y + 36 then
-        local row = math.floor((vy - cmd_y) / 6) + 1
-        local entries = self:get_visible_command_entries()
-        local entry = entries[row]
-        if entry and entry[3] then
-            self:keypressed(entry[3])
+        local col = math.floor((vx - cmd_x) / 24)
+        local row = math.floor((vy - cmd_y) / 18)
+        local idx = row * 4 + col + 1
+        local acts = self:get_command_actions()
+        local act = acts[idx]
+        if act and act.key then
+            self:keypressed(act.key)
         end
         return
     end

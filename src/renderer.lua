@@ -5,6 +5,7 @@ local bit = require("bit")
 local band, rshift = bit.band, bit.rshift
 local palette = require("src.palette")
 local assets = require("src.assets")
+local icons_mod = require("src.icons")
 
 local M = {}
 
@@ -138,6 +139,9 @@ function M.new()
 end
 
 function M:rebuild_cursors()
+    -- Rebuild 16x16 Modern action icons alongside cursors so they match the active palette
+    self.action_icons = icons_mod.build_all()
+
     -- Retro sci-fi mouse pointer (would not look out of place on a Colonial Viper HUD)
     self.cursor_arrow = build_cursor_image({
         "KK.........",
@@ -312,6 +316,18 @@ function M:draw_tile_big(ts, tile_tl, x, y)
     self:draw_tile(ts, tile_tl + 1, x + 16, y, false)
     self:draw_tile(ts, tile_tl + 8, x, y + 16, false)
     self:draw_tile(ts, tile_tl + 9, x + 16, y + 16, false)
+end
+
+--- Draw a 2x2 building tile scaled to 16x16 for Modern HUD action buttons.
+function M:draw_tile_big_half(ts, tile_tl, x, y)
+    love.graphics.setColor(1, 1, 1, 1)
+    local offsets = { {0, 0, 0}, {1, 8, 0}, {8, 0, 8}, {9, 8, 8} }
+    for _, o in ipairs(offsets) do
+        local q = ts.quads[tile_tl + o[1]]
+        if q then
+            love.graphics.draw(ts.opaque, q, x + o[2], y + o[3], 0, 0.5, 0.5)
+        end
+    end
 end
 
 function M:draw_cursor(cx, cy, big, color_idx)
@@ -867,16 +883,20 @@ function M:render_gameplay(game)
     end
 
     -- Info message window (bottom-left of 320px HUD block)
-    -- Shows live build cost preview on command hover; otherwise shows message log!
+    -- Shows hovered command name + build cost/hint in Modern mode; otherwise message log!
     self:draw_rect(hx, by_off + 176, 114, 24, M.C.BLACK)
-    local cost_preview = game:get_hovered_cost_preview()
-    if cost_preview then
-        self:draw_text("COST TO BUILD:", hx, by_off + 176, M.C.YELLOW, M.C.BLACK)
-        local c_min = (game.qty_minerals >= cost_preview.min) and M.C.WHITE or M.C.ALT_BRIGHT
-        local c_gas = (game.qty_gas >= cost_preview.gas) and M.C.WHITE or M.C.ALT_BRIGHT
-        local c_nrg = (game.qty_energy >= cost_preview.nrg) and M.C.WHITE or M.C.ALT_BRIGHT
-        self:draw_text(string.format("MIN:%03d GAS:%02d", cost_preview.min, cost_preview.gas), hx, by_off + 182, c_min, M.C.BLACK)
-        self:draw_text(string.format("ENERGY:%03d    ", cost_preview.nrg), hx, by_off + 188, (c_gas == M.C.ALT_BRIGHT or c_nrg == M.C.ALT_BRIGHT) and M.C.ALT_BRIGHT or M.C.WHITE, M.C.BLACK)
+    local cmd_info = game:get_hovered_command_info()
+    if cmd_info then
+        self:draw_text((cmd_info.name or ""):sub(1, 14), hx, by_off + 176, M.C.YELLOW, M.C.BLACK)
+        if cmd_info.has_cost then
+            local c_min = (game.qty_minerals >= cmd_info.min) and M.C.WHITE or M.C.ALT_BRIGHT
+            local c_gas = (game.qty_gas >= cmd_info.gas) and M.C.WHITE or M.C.ALT_BRIGHT
+            local c_nrg = (game.qty_energy >= cmd_info.nrg) and M.C.WHITE or M.C.ALT_BRIGHT
+            self:draw_text(string.format("MIN:%03d GAS:%02d", cmd_info.min, cmd_info.gas), hx, by_off + 182, c_min, M.C.BLACK)
+            self:draw_text(string.format("ENERGY:%03d    ", cmd_info.nrg), hx, by_off + 188, (c_gas == M.C.ALT_BRIGHT or c_nrg == M.C.ALT_BRIGHT) and M.C.ALT_BRIGHT or M.C.WHITE, M.C.BLACK)
+        elseif cmd_info.hint then
+            self:draw_text(cmd_info.hint:sub(1, 14), hx, by_off + 184, M.C.GRAY_LIGHT, M.C.BLACK)
+        end
     else
         for i = 1, 3 do
             local msg = game.info_msgs[i] or ""
@@ -888,7 +908,7 @@ function M:render_gameplay(game)
 
     -- Status window & Command window
     self:render_status_window(game, ts, hx, by_off)
-    self:render_command_window(game, hx, by_off)
+    self:render_command_window(game, ts, hx, by_off)
 
     -- In-game ESC menu or popup overlay (centered in playfield)
     if game.state == "game_menu" then
@@ -999,14 +1019,93 @@ function M:render_status_window(game, ts, hx, by_off)
     end
 end
 
-function M:render_command_window(game, hx, by_off)
-    self:draw_rect(hx + 224, by_off + 164, 96, 36, M.C.BLACK)
+function M:render_command_window(game, ts, hx, by_off)
+    local cmd_x = hx + 224
+    local cmd_y = by_off + 164
+    self:draw_rect(cmd_x, cmd_y, 96, 36, M.C.BLACK)
 
-    local lines = game:get_visible_command_entries()
-    for i, item in ipairs(lines) do
-        local is_hover = (game.hover_cmd_row == i and item[3] ~= nil)
-        local bg = is_hover and M.C.NORM_BRIGHT or (item[2] or M.C.BLACK)
-        self:draw_text(item[1], hx + 224, by_off + 164 + (i - 1) * 6, M.C.WHITE, bg)
+    -- Classic mode keeps the authentic 6-line DOS text command list
+    if game.control_mode == "classic" then
+        local lines = game:get_visible_command_entries()
+        for i, item in ipairs(lines) do
+            self:draw_text(item[1], cmd_x, cmd_y + (i - 1) * 6, M.C.WHITE, item[2] or M.C.BLACK)
+        end
+        return
+    end
+
+    -- Modern mode: 4x2 pixel-art icon button grid (24x18 per slot)
+    local acts = game:get_command_actions()
+    if #acts == 0 then
+        -- Fall back to informational text when no clickable actions exist (e.g. Smelter hint)
+        local lines = game:get_visible_command_entries()
+        for i, item in ipairs(lines) do
+            self:draw_text(item[1], cmd_x, cmd_y + (i - 1) * 6, M.C.GRAY_LIGHT, item[2] or M.C.BLACK)
+        end
+        return
+    end
+
+    local su = game.selected_unit
+    for i = 1, math.min(#acts, 8) do
+        local a = acts[i]
+        local col = (i - 1) % 4
+        local row = math.floor((i - 1) / 4)
+        local bx = cmd_x + col * 24
+        local by = cmd_y + row * 18
+        local bw, bh = 23, 17
+        local is_hover = (game.hover_cmd_row == i)
+        local affordable = game:can_afford_cost(a.cost_id)
+
+        -- Button background
+        local bg
+        if is_hover then
+            bg = a.danger and M.C.ALT_BRIGHT or M.C.NORM_BRIGHT
+        else
+            bg = a.danger and M.C.ALT or M.C.NORM
+        end
+        self:draw_rect(bx, by, bw, bh, bg)
+
+        -- Crisp retro bevel border (top/left highlight, bottom/right shadow)
+        set_pal_color(is_hover and M.C.YELLOW or M.C.GRAY_LIGHT)
+        love.graphics.rectangle("fill", bx, by, bw, 1)
+        love.graphics.rectangle("fill", bx, by, 1, bh)
+        set_pal_color(is_hover and M.C.WHITE or M.C.GRAY_DARK)
+        love.graphics.rectangle("fill", bx, by + bh - 1, bw, 1)
+        love.graphics.rectangle("fill", bx + bw - 1, by, 1, bh)
+
+        -- 16x16 icon or authentic game sprite
+        local ix, iy = bx + 1, by + 1
+        if a.bldg_tile then
+            self:draw_tile_big_half(ts, a.bldg_tile, ix, iy)
+        elseif a.tile then
+            self:draw_tile(ts, a.tile, ix, iy, not a.opaque)
+        elseif a.icon and self.action_icons and self.action_icons[a.icon] then
+            love.graphics.setColor(1, 1, 1, 1)
+            love.graphics.draw(self.action_icons[a.icon], ix, iy)
+        end
+
+        -- Dim unaffordable items so players can tell at a glance
+        if not affordable then
+            love.graphics.setColor(0, 0, 0, 0.58)
+            love.graphics.rectangle("fill", bx + 1, by + 1, bw - 2, bh - 2)
+        end
+
+        -- Hotkey letter in bottom-right corner
+        if a.badge then
+            love.graphics.setColor(0, 0, 0, 0.78)
+            love.graphics.rectangle("fill", bx + 15, by + 10, 7, 6)
+            self:draw_text(a.badge, bx + 16, by + 11, affordable and M.C.WHITE or M.C.GRAY_LIGHT, nil)
+        end
+
+        -- Live production queue count badge in top-right corner (Factory & HQ)
+        if a.prod_ai then
+            local qcnt = game:get_production_count(su, a.prod_ai)
+            if qcnt > 0 then
+                local qtxt = tostring(math.min(qcnt, 9))
+                love.graphics.setColor(0, 0, 0, 0.85)
+                love.graphics.rectangle("fill", bx + 15, by + 1, 7, 6)
+                self:draw_text(qtxt, bx + 16, by + 2, M.C.YELLOW, nil)
+            end
+        end
     end
 end
 

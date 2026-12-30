@@ -6,6 +6,7 @@ local band, rshift = bit.band, bit.rshift
 local palette = require("src.palette")
 local assets = require("src.assets")
 local icons_mod = require("src.icons")
+local MenuUI = require("src.menu_ui")
 
 local M = {}
 
@@ -70,6 +71,8 @@ function M.new()
     self.canvas:setFilter("nearest", "nearest")
 
     self.menu_img = assets.load_screen_image("MENU.VGA")
+    self.menu_hd_img = assets.load_optional_image("menu_hd.png")
+    self.menu_ui = MenuUI.new()
     self.game_img = assets.load_screen_image("SCREEN1.VGA")
     -- Quads to reuse authentic top & bottom HUD artwork from SCREEN1.VGA in dynamic mode
     self.hud_top_quad = love.graphics.newQuad(0, 0, 320, 10, 320, 200)
@@ -186,6 +189,8 @@ function M:set_color_mode(mode)
     palette.set_mode(mode)
     self.tilesets = {}
     self.menu_img = assets.load_screen_image("MENU.VGA")
+    self.menu_hd_img = assets.load_optional_image("menu_hd.png")
+    self.menu_ui = MenuUI.new()
     self.game_img = assets.load_screen_image("SCREEN1.VGA")
     self:rebuild_cursors()
 end
@@ -219,10 +224,31 @@ function M:ensure_canvas(w, h)
     end
 end
 
+function M:is_modern_menu(game)
+    if game.control_mode ~= "modern" then return false end
+    local st = game.state
+    return st == "intro" or st == "map_select" or st == "settings"
+        or st == "credits" or st == "mp_browser" or st == "mp_lobby"
+end
+
 function M:compute_layout(game)
     local ww, wh = love.graphics.getDimensions()
     local is_gameplay_screen = (game.state == "playing" or game.state == "radar"
         or game.state == "game_menu" or game.state == "popup")
+
+    if self:is_modern_menu(game) then
+        -- Native dynamic HD resolution (1:1 window pixels) for crisp modern menus!
+        self.layout.vw = ww
+        self.layout.vh = wh
+        self.layout.hud_x = 0
+        self.layout.hud_bot_y = wh - 46
+        self.layout.pf_x = 0
+        self.layout.pf_y = 0
+        self.layout.tiles_w = 19
+        self.layout.tiles_h = 9
+        self.layout.dynamic = true
+        return self.layout
+    end
 
     if is_gameplay_screen and game.dynamic_view then
         local z = self.zoom
@@ -375,10 +401,50 @@ end
 
 function M:render(game)
     local lay = self:compute_layout(game)
+    local ww, wh = love.graphics.getDimensions()
+    local modern_menu = self:is_modern_menu(game)
+
+    if modern_menu then
+        -- Direct native-resolution HD rendering (no low-res canvas scaling!)
+        self.vw, self.vh = ww, wh
+        self.view_ox, self.view_oy, self.view_scale = 0, 0, 1
+        local mx, my = love.mouse.getPosition()
+        self.mouse_vx, self.mouse_vy = mx, my
+
+        love.graphics.clear(0.02, 0.03, 0.06, 1)
+        love.graphics.setColor(1, 1, 1, 1)
+
+        -- Cover-scale HD background artwork so it fills any aspect ratio with zero black bars
+        local bg = self.menu_hd_img or self.menu_img
+        local bw, bh = bg:getDimensions()
+        local bscale = math.max(ww / bw, wh / bh)
+        local bx = math.floor((ww - bw * bscale) / 2)
+        local by = math.floor((wh - bh * bscale) / 2)
+        love.graphics.draw(bg, bx, by, 0, bscale, bscale)
+
+        -- Render dynamic native-HD menu UI on top
+        self.menu_ui:render(self, game, ww, wh)
+
+        -- Draw crisp 2x pixel-art cursor on top
+        if mx >= 0 and my >= 0 and mx < ww and my < wh then
+            love.graphics.setColor(1, 1, 1, 1)
+            love.graphics.draw(self.cursor_arrow, math.floor(mx), math.floor(my), 0, 2, 2)
+        end
+
+        -- Optional CRT scanlines (F3)
+        if self.scanlines then
+            love.graphics.setColor(0, 0, 0, 0.18)
+            for sy = 0, wh - 1, 3 do
+                love.graphics.rectangle("fill", 0, sy, ww, 1)
+            end
+            love.graphics.setColor(1, 1, 1, 1)
+        end
+        return
+    end
+
     self:ensure_canvas(lay.vw, lay.vh)
 
     -- Compute viewport transform for mouse coordinate conversion
-    local ww, wh = love.graphics.getDimensions()
     local scale = math.min(ww / lay.vw, wh / lay.vh)
     local ox = math.floor((ww - lay.vw * scale) / 2)
     local oy = math.floor((wh - lay.vh * scale) / 2)
@@ -392,7 +458,6 @@ function M:render(game)
 
     love.graphics.setCanvas(self.canvas)
     love.graphics.clear(0, 0, 0, 1)
-
     if game.state == "intro" or game.state == "settings" or game.state == "credits" then
         self:render_intro(game)
     elseif game.state == "gameover" then
@@ -464,19 +529,33 @@ function M:update_minimap(game)
         end
     end
 
-    -- Plot player units/buildings (green) and visible enemies (red)
+    -- Plot player units/buildings (team colors in MP, green in SP) and visible enemies
+    local tc_list = MenuUI.TEAM_COLORS
     for u = 0, 195 do
         if game.unit_type[u] ~= 0 then
             local ux, uy = game.unit_x[u], game.unit_y[u]
-            local show = (u < 64) or (not fog_on) or ((fm[uy * 256 + ux] or 0) == 2)
+            local is_friend = game:is_friendly_unit(u, game.local_player)
+            local show = is_friend or (not fog_on) or ((fm[uy * 256 + ux] or 0) == 2)
             if show then
                 local mx = math.min(127, math.max(0, math.floor(ux / 2)))
                 local my = math.min(63, math.max(0, math.floor(uy / 2)))
-                local col = (u < 64) and c_player or c_enemy
-                self.minimap_data:setPixel(mx, my, col[1], col[2], col[3], 1)
-                if (u >= 20 and u < 64) or u >= 128 then
-                    if mx < 127 then self.minimap_data:setPixel(mx + 1, my, col[1], col[2], col[3], 1) end
-                    if my < 63  then self.minimap_data:setPixel(mx, my + 1, col[1], col[2], col[3], 1) end
+                local r, g, b
+                if game.mp_active then
+                    local own = game.unit_owner[u] or 0
+                    if own >= 1 and own <= 4 then
+                        local tc = tc_list[game.player_color[own] or own] or tc_list[1]
+                        r, g, b = tc.r, tc.g, tc.b
+                    else
+                        r, g, b = c_enemy[1], c_enemy[2], c_enemy[3]
+                    end
+                else
+                    local col = (u < 64) and c_player or c_enemy
+                    r, g, b = col[1], col[2], col[3]
+                end
+                self.minimap_data:setPixel(mx, my, r, g, b, 1)
+                if game.unit_type[u] >= 20 then
+                    if mx < 127 then self.minimap_data:setPixel(mx + 1, my, r, g, b, 1) end
+                    if my < 63  then self.minimap_data:setPixel(mx, my + 1, r, g, b, 1) end
                 end
             end
         end
@@ -685,17 +764,30 @@ function M:render_gameplay(game)
 
         local is_modern = (game.control_mode == "modern")
 
-        -- Modern-only overlays: HP bars, squad brackets, click pings, box select, tile hover
+        -- Modern-only overlays: team badges, HP bars, squad brackets, click pings, box select, tile hover
         if is_modern then
-            -- Draw HP bars & on-map production/construction progress bars
+            -- Draw MP team color badges + HP bars & on-map production/construction progress bars
             for i = 0, 195 do
                 local ut = game.unit_type[i]
                 if ut ~= 0 then
                     local ux_i, uy_i = game.unit_x[i], game.unit_y[i]
-                    local vis = (i < 64) or (not fog_on) or ((fm[uy_i * 256 + ux_i] or 0) == 2)
+                    local is_friend = game:is_friendly_unit(i, game.local_player)
+                    local vis = is_friend or (not fog_on) or ((fm[uy_i * 256 + ux_i] or 0) == 2)
                     local cx = ux_i - ox
                     local cy = uy_i - oy
                     if vis and cx >= 0 and cx < tw and cy >= 0 and cy < th then
+                        if game.mp_active then
+                            local own = game.unit_owner[i] or 0
+                            if own >= 1 and own <= 4 then
+                                local tc = MenuUI.TEAM_COLORS[game.player_color[own] or own] or MenuUI.TEAM_COLORS[1]
+                                local px_i = lay.pf_x + cx * 16
+                                local py_i = lay.pf_y + cy * 16
+                                love.graphics.setColor(0, 0, 0, 0.85)
+                                love.graphics.rectangle("fill", px_i, py_i, 5, 5)
+                                love.graphics.setColor(tc.r, tc.g, tc.b, 1)
+                                love.graphics.rectangle("fill", px_i + 1, py_i + 1, 3, 3)
+                            end
+                        end
                         local is_big = (i >= 20 and i < 64) or (i >= 128 and ut ~= 30 and ut ~= 34)
                         local bw = is_big and 28 or 14
                         local px = lay.pf_x + cx * 16 + (is_big and 2 or 1)
@@ -1111,9 +1203,20 @@ end
 
 function M:render_gameover(game)
     local ts = self:get_tileset(game.tile_set)
-    local humans_win = (game.unit_count_plbldg > 0)
+    local humans_win
+    if game.mp_active then
+        humans_win = (game.player_team[game.local_player] == game.mp_winner_team)
+    else
+        humans_win = (game.unit_count_plbldg > 0)
+    end
 
-    if humans_win then
+    if game.mp_active then
+        if humans_win then
+            self:draw_text("MULTIPLAYER - VICTORY!", 72, 6, M.C.WHITE, M.C.NORM)
+        else
+            self:draw_text("MULTIPLAYER - DEFEAT!", 76, 6, M.C.WHITE, M.C.ALT)
+        end
+    elseif humans_win then
         self:draw_text("GAME OVER - HUMANS WIN!", 68, 6, M.C.WHITE, M.C.NORM)
     else
         self:draw_text("GAME OVER - PROTOIDS WIN!", 60, 6, M.C.WHITE, M.C.ALT)

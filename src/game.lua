@@ -8,6 +8,7 @@ local assets = require("src.assets")
 local renderer_mod = require("src.renderer")
 local pathfind = require("src.pathfind")
 local settings = require("src.settings")
+local MP = require("src.mp")
 
 local M = {}
 
@@ -103,6 +104,36 @@ function M.new(renderer, audio)
     self.fog_map = {}
     self.fog_timer = 0
     self.game_speed = 1.0
+
+    -- Multiplayer lobby & browser state (2-4 players)
+    self.mp_ctrl = MP.new()
+    self.mp_active = false
+    self.mp_is_host = false
+    self.local_player = 1
+    self.mp_mode = 1
+    self.mp_winner_team = 1
+    self.unit_owner = {}
+    for i = 0, 215 do self.unit_owner[i] = 0 end
+    self.player_team = { 1, 2, 3, 4 }
+    self.player_color = { 1, 2, 3, 4 }
+    self.p_res = {}
+    self.mp = {
+        player_name = "COMMANDER",
+        join_addr = "",
+        room_id = nil,
+        local_slot = 1,
+        mode_idx = 1, -- 1=PVP FFA, 2=PVP 2V2, 3=CO-OP VS AI
+        lan_rooms = {},
+        status_msg = "",
+        slots = {
+            { kind = "human", name = "COMMANDER", color = 1, team = 1, ready = true },
+            { kind = "open",  name = "",          color = 2, team = 2, ready = false },
+            { kind = "open",  name = "",          color = 3, team = 1, ready = false },
+            { kind = "open",  name = "",          color = 4, team = 2, ready = false },
+        },
+        chat = {},
+        chat_input = "",
+    }
 
     -- Load persisted user preferences
     local cfg = settings.load()
@@ -215,6 +246,86 @@ function M:reset_fog_of_war()
     self:update_fog_of_war()
 end
 
+-- Multiplayer ownership & team helpers (zero overhead in singleplayer)
+
+function M:is_own_unit(u, pid)
+    if not u then return false end
+    if self.mp_active then
+        return (self.unit_owner[u] or 0) == (pid or self.local_player)
+    end
+    return u < 64
+end
+
+function M:is_friendly_unit(u, pid)
+    if not u then return false end
+    if self.mp_active then
+        local own = self.unit_owner[u] or 0
+        if own == 0 then return false end
+        local p = pid or self.local_player
+        return (self.player_team[own] or own) == (self.player_team[p] or p)
+    end
+    return u < 64
+end
+
+function M:is_enemy_unit(u, pid)
+    if not u or self.unit_type[u] == 0 then return false end
+    if self.mp_active then
+        local own = self.unit_owner[u] or 0
+        if own == 0 then return true end
+        local p = pid or self.local_player
+        return (self.player_team[own] or own) ~= (self.player_team[p] or p)
+    end
+    return u >= 64 and u <= 195
+end
+
+function M:is_mobile_unit(u)
+    local ut = self.unit_type[u] or 0
+    return ut >= 1 and ut <= 10
+end
+
+function M:copy_unit_slot(src, dst)
+    self.unit_type[dst]       = self.unit_type[src]
+    self.unit_tile[dst]       = self.unit_tile[src]
+    self.unit_tile_under[dst] = self.unit_tile_under[src]
+    self.unit_health[dst]     = self.unit_health[src]
+    self.unit_ai[dst]         = self.unit_ai[src]
+    self.unit_timer[dst]      = self.unit_timer[src]
+    self.unit_x[dst]          = self.unit_x[src]
+    self.unit_y[dst]          = self.unit_y[src]
+    self.unit_dest_x[dst]     = self.unit_dest_x[src]
+    self.unit_dest_y[dst]     = self.unit_dest_y[src]
+    self.unit_alt_x[dst]      = self.unit_alt_x[src]
+    self.unit_alt_y[dst]      = self.unit_alt_y[src]
+    self.unit_gen_a[dst]      = self.unit_gen_a[src]
+    self.unit_gen_b[dst]      = self.unit_gen_b[src]
+    self.unit_gen_c[dst]      = self.unit_gen_c[src]
+    self.unit_working[dst]    = self.unit_working[src]
+    self.unit_owner[dst]      = self.unit_owner[src] or 0
+end
+
+function M:alloc_player_slot(owner, is_bldg)
+    if self.mp_active then
+        local rng = MP.SLOT_RANGES[owner or 1]
+        if not rng then return nil end
+        return self:find_free_slot(is_bldg and rng.bld_a or rng.mob_a, is_bldg and rng.bld_b or rng.mob_b)
+    end
+    return self:find_free_slot(is_bldg and 20 or 0, is_bldg and 63 or 19)
+end
+
+function M:with_player_res(pid, fn)
+    if not self.mp_active or not pid or pid == 1 or not self.p_res[pid] then
+        return fn()
+    end
+    local s_min, s_gas, s_nrg = self.qty_minerals, self.qty_gas, self.qty_energy
+    local pr = self.p_res[pid]
+    self.qty_minerals, self.qty_gas, self.qty_energy = pr.min, pr.gas, pr.nrg
+    local ok, r1, r2 = pcall(fn)
+    pr.min, pr.gas, pr.nrg = self.qty_minerals, self.qty_gas, self.qty_energy
+    self.qty_minerals, self.qty_gas, self.qty_energy = s_min, s_gas, s_nrg
+    if not ok then error(r1) end
+    return r1, r2
+end
+
 function M:update_fog_of_war()
     if not self.fog_of_war then return end
     local fm = self.fog_map
@@ -222,10 +333,11 @@ function M:update_fog_of_war()
     for i = 0, 32767 do
         if fm[i] == 2 then fm[i] = 1 end
     end
-    -- Reveal circles around all active player units & buildings (0..63)
-    for u = 0, 63 do
+    -- Reveal circles around all friendly units & buildings (0..195 in MP, 0..63 in SP)
+    local umax = self.mp_active and 195 or 63
+    for u = 0, umax do
         local ut = self.unit_type[u]
-        if ut ~= 0 then
+        if ut ~= 0 and self:is_friendly_unit(u, self.local_player) then
             local cx, cy = self.unit_x[u], self.unit_y[u]
             local r = SIGHT_RADIUS[ut] or 6
             local r2 = r * r
@@ -363,6 +475,9 @@ end
 function M:map_set(x, y, val)
     if x < 0 or x > 255 or y < 0 or y > 127 then return end
     self.map[y * 256 + x] = val
+    if self.mp_active and self.mp_is_host and self.mp_ctrl then
+        self.mp_ctrl:record_tile(x, y, val)
+    end
 end
 
 function M:write_message(msg)
@@ -635,6 +750,13 @@ end
 -- Main 18.2 Hz simulation loop (no flux capacitor required)
 
 function M:update(dt)
+    if self.mp_ctrl then
+        self.mp_ctrl:update(self, dt)
+    end
+    if self.renderer:is_modern_menu(self) then
+        self.renderer.menu_ui:update(dt)
+        return
+    end
     if self.state ~= "playing" and self.state ~= "radar" then
         return
     end
@@ -708,6 +830,11 @@ function M:update(dt)
         end
     end
 
+    -- Multiplayer Client skips local AI simulation; Host snapshots are authoritative!
+    if self.mp_active and not self.mp_is_host then
+        return
+    end
+
     self.tick_accum = self.tick_accum + dt * (self.game_speed or 1.0)
     while self.tick_accum >= self.tick_interval do
         self.tick_accum = self.tick_accum - self.tick_interval
@@ -772,7 +899,7 @@ function M:background_tick()
         self.alert_cooldown = self.alert_cooldown - 1
     end
 
-    if self.end_game_detected then
+    if self.end_game_detected and not self.mp_active then
         self.state = "gameover"
         if self.unit_count_plbldg > 0 then
             self.audio:play_music(8) -- Win
@@ -785,6 +912,23 @@ end
 function M:update_unit_counts()
     self.unit_count_timer = 128
     local pu, pb, eu, eb = 0, 0, 0, 0
+    if self.mp_active then
+        for i = 0, 195 do
+            local ut = self.unit_type[i]
+            if ut ~= 0 then
+                if self:is_own_unit(i, self.local_player) then
+                    if ut >= 20 then pb = pb + 1 else pu = pu + 1 end
+                elseif self:is_enemy_unit(i, self.local_player) then
+                    if ut >= 20 then eb = eb + 1 else eu = eu + 1 end
+                end
+            end
+        end
+        self.unit_count_plunits = pu
+        self.unit_count_plbldg = pb
+        self.unit_count_enunits = eu
+        self.unit_count_enbldg = eb
+        return
+    end
     for i = 0, 19 do if self.unit_type[i] ~= 0 then pu = pu + 1 end end
     for i = 20, 63 do if self.unit_type[i] ~= 0 then pb = pb + 1 end end
     for i = 64, 127 do if self.unit_type[i] ~= 0 then eu = eu + 1 end end
@@ -905,15 +1049,20 @@ function M:run_unit_ai(u, ai)
         if self.unit_working[u] >= 11 then
             local water_only = (ai == 24)
             local sx, sy = self:find_delivery_location(u, water_only)
-            local slot = self:find_free_slot(0, 19)
+            local own = self.mp_active and (self.unit_owner[u] or 1) or 1
+            local slot = self:alloc_player_slot(own, false)
             if not slot then
-                self:write_message("MAX UNIT      ")
-                self:write_message("LIMIT REACHED ")
-                self.audio:play_sfx(0)
+                if own == self.local_player then
+                    self:write_message("MAX UNIT      ")
+                    self:write_message("LIMIT REACHED ")
+                    self.audio:play_sfx(0)
+                end
             elseif not sx then
-                self:write_message("FACTORY EXIT  ")
-                self:write_message("IS BLOCKED!   ")
-                self.audio:play_sfx(0)
+                if own == self.local_player then
+                    self:write_message("FACTORY EXIT  ")
+                    self:write_message("IS BLOCKED!   ")
+                    self.audio:play_sfx(0)
+                end
             else
                 local spec = {
                     [6]  = { t=1,  tile=0x50, hp=20,  ai=0  }, -- Builder
@@ -926,6 +1075,7 @@ function M:run_unit_ai(u, ai)
                 }
                 local sp = spec[ai]
                 self.unit_type[slot] = sp.t
+                self.unit_owner[slot] = own
                 self.unit_tile[slot] = sp.tile
                 self.unit_health[slot] = sp.hp
                 self.unit_x[slot] = sx
@@ -1427,9 +1577,11 @@ function M:ai_construction(u)
         self:map_set(bx, by + 1, tl + 8)
         self:map_set(bx + 1, by + 1, tl + 9)
 
-        local slot = self:find_free_slot(20, 63)
+        local own = self.mp_active and (self.unit_owner[u] or 1) or 1
+        local slot = self:alloc_player_slot(own, true)
         if slot then
             self.unit_type[slot] = BDATA_TYPE[bidx]
+            self.unit_owner[slot] = own
             self.unit_ai[slot] = BDATA_AI[bidx]
             self.unit_health[slot] = BDATA_HEALTH[bidx]
             self.unit_tile[slot] = tl
@@ -1453,6 +1605,21 @@ end
 
 function M:ai_auto_shoot(u, target_from, target_to, rx, ry, dmg, proj_tile)
     local ux, uy = self.unit_x[u], self.unit_y[u]
+    if self.mp_active then
+        local own = self.unit_owner[u] or 0
+        for t = 0, 195 do
+            if self.unit_type[t] ~= 0 then
+                local town = self.unit_owner[t] or 0
+                local hostile = (own == 0 and town >= 1)
+                    or (own >= 1 and self:is_enemy_unit(t, own))
+                if hostile and math.abs(self.unit_x[t] - ux) <= rx and math.abs(self.unit_y[t] - uy) <= ry then
+                    self:spawn_projectile(ux, uy, self.unit_x[t], self.unit_y[t], t, dmg, proj_tile)
+                    return true
+                end
+            end
+        end
+        return false
+    end
     for t = target_from, target_to do
         if self.unit_type[t] ~= 0 then
             if math.abs(self.unit_x[t] - ux) <= rx and math.abs(self.unit_y[t] - uy) <= ry then
@@ -1906,15 +2073,16 @@ function M:get_active_menu_items()
             "FOG OF WAR:" .. (self.fog_of_war and "ON   " or "OFF  "),
         }
     elseif self.state == "game_menu" then
+        local lock = self.mp_active
         return {
             " RETURN TO GAME ",
-            "   SAVE GAME    ",
-            "   LOAD GAME    ",
+            lock and "  SAVE (LOCKED) " or "   SAVE GAME    ",
+            lock and "  LOAD (LOCKED) " or "   LOAD GAME    ",
             "  VIEW:" .. (self.dynamic_view and "DYNAMIC  " or "CLASSIC  "),
             "  CTRL:" .. (self.control_mode == "modern" and "MODERN   " or "CLASSIC  "),
             " COLOR:" .. self.renderer:get_color_mode_label() .. " ",
-            "FOG OF WAR-" .. (self.fog_of_war and "ON   " or "OFF  "),
-            string.format("  SPEED:%.1fX     ", self.game_speed),
+            lock and ("FOG:" .. (self.fog_of_war and "ON " or "OFF") .. " (HOST)  ") or ("FOG OF WAR-" .. (self.fog_of_war and "ON   " or "OFF  ")),
+            lock and string.format("SPD:%.1fX (HOST) ", self.game_speed) or string.format("  SPEED:%.1fX     ", self.game_speed),
             "EDGE SCRL-" .. (self.edge_scroll and "ON    " or "OFF   "),
             "CRT LINES-" .. (self.renderer.scanlines and "ON    " or "OFF   "),
             "  AUDIO:" .. self.audio:get_mode_label() .. " ",
@@ -2341,6 +2509,11 @@ function M:begin_build_structure(bidx)
                 end
             end
         end
+        if self.mp_active and not self.mp_is_host then
+            self.mp_ctrl:send_cmd_build(su, bidx, bx, by)
+            self.audio:play_sfx(14)
+            return
+        end
         if not self:check_resources(bidx) then return end
         self.unit_dest_x[su] = bx
         self.unit_dest_y[su] = by
@@ -2353,8 +2526,125 @@ function M:begin_build_structure(bidx)
     end)
 end
 
+function M:open_map_select()
+    self.mp_ctrl:disconnect(self)
+    self.state = "map_select"
+    self.audio:play_sfx(9)
+end
+
+function M:open_mp_browser()
+    self.state = "mp_browser"
+    self.mp_ctrl:open_browser(self)
+    self.audio:play_sfx(9)
+end
+
+function M:add_lobby_chat(who, msg)
+    self.mp.chat[#self.mp.chat + 1] = { who = who or "SYSTEM", msg = msg or "" }
+    if #self.mp.chat > 40 then
+        table.remove(self.mp.chat, 1)
+    end
+end
+
+function M:host_mp_room()
+    self.mp_ctrl:host_room(self)
+end
+
+function M:join_mp_room(addr)
+    self.mp_ctrl:join_room(self, addr)
+end
+
+-- Host-side execution of player commands (used for both Host and connected Clients!)
+function M:exec_build_for_player(pid, su, bidx, bx, by)
+    self:with_player_res(pid, function()
+        if not self:check_resources(bidx) then return end
+        self.unit_dest_x[su] = bx
+        self.unit_dest_y[su] = by
+        self.unit_gen_b[su] = bidx
+        self.unit_gen_c[su] = 0
+        self.unit_gen_a[su] = 14
+        self.unit_ai[su] = 13
+        self.unit_timer[su] = 2
+    end)
+end
+
+function M:exec_unit_key_for_player(pid, su, key)
+    self:with_player_res(pid, function()
+        local saved_su = self.selected_unit
+        self.selected_unit = su
+        local ut = self.unit_type[su]
+        local ai = self.unit_ai[su]
+        if key == "a" and CANABORT[ai] then
+            if self.build_queue[su] then
+                for _, q in ipairs(self.build_queue[su]) do
+                    self.qty_minerals = math.min(255, self.qty_minerals + (COST_MIN[q.cost_id] or 0))
+                    self.qty_gas = math.min(255, self.qty_gas + (COST_GAS[q.cost_id] or 0))
+                    self.qty_energy = math.min(255, self.qty_energy + (COST_NRG[q.cost_id] or 0))
+                end
+                self.build_queue[su] = nil
+            end
+            self.unit_ai[su] = (ut == 20) and 4 or 0
+            self.unit_working[su] = 0
+        elseif ut == 25 then -- Factory production
+            if key == "b" then self:queue_production(su, 6, 8)
+            elseif key == "t" then self:queue_production(su, 7, 9)
+            elseif key == "h" then self:queue_production(su, 22, 10)
+            elseif key == "f" then
+                local wx = self:find_delivery_location(su, true)
+                self:queue_production(su, wx and 24 or 40, 14)
+            elseif key == "s" then self:queue_production(su, 41, 8)
+            end
+        elseif ut == 20 and key == "i" then
+            self:queue_production(su, 42, 12)
+        elseif ut == 2 and key == "d" and ai == 0 then
+            self.unit_ai[su] = 19
+            self.unit_working[su] = 0
+        elseif ut == 3 and key == "s" and ai == 0 then
+            self.unit_ai[su] = 27
+            self.unit_working[su] = 0
+        elseif ut == 3 and key == "a" and ai == 23 then
+            self.unit_ai[su] = 28
+            self.unit_working[su] = 0
+        elseif ut == 26 and key == "b" and ai == 0 and self.unit_gen_a[su] == 0 then
+            if self:check_resources(13) then
+                self.unit_ai[su] = 25
+                self.unit_working[su] = 0
+            end
+        elseif ut == 26 and key == "l" and ai == 0 and self.unit_gen_a[su] ~= 0 then
+            self.unit_gen_a[su] = 0
+            local p = self:find_free_slot(196, 211)
+            if p then
+                self.unit_type[p] = 31
+                self.unit_ai[p] = 26
+                self.unit_x[p] = self.unit_x[su]
+                self.unit_y[p] = self.unit_y[su]
+                self.unit_dest_x[p] = self.unit_dest_x[su]
+                self.unit_dest_y[p] = self.unit_dest_y[su]
+                self.unit_gen_a[p] = 0
+                self.unit_timer[p] = 1
+            end
+        end
+        self.selected_unit = saved_su
+    end)
+end
+
+function M:textinput(text)
+    if self.renderer:is_modern_menu(self) then
+        self.renderer.menu_ui:textinput(self, text)
+    end
+end
+
+function M:wheelmoved(wy)
+    if self.renderer:is_modern_menu(self) then
+        self.renderer.menu_ui:wheelmoved(self, wy)
+    end
+end
+
 function M:keypressed(key)
     local shift = love.keyboard.isDown("lshift", "rshift")
+
+    if self.renderer:is_modern_menu(self) then
+        if self.renderer.menu_ui:keypressed(self, key) then return end
+    end
 
     -- Credits
     if self.state == "credits" then
@@ -2487,6 +2777,21 @@ function M:keypressed(key)
     local su = self.selected_unit
     local ut = self.unit_type[su]
     local ai = self.unit_ai[su]
+
+    -- Multiplayer Client: forward production / unit action commands directly to Host!
+    if self.mp_active and not self.mp_is_host and self:is_own_unit(su, self.local_player) then
+        local fwd = (key == "a" and CANABORT[ai])
+            or (ut == 25 and (key == "b" or key == "t" or key == "h" or key == "f" or key == "s"))
+            or (ut == 20 and key == "i")
+            or (ut == 2 and key == "d")
+            or (ut == 3 and (key == "s" or key == "a"))
+            or (ut == 26 and (key == "b" or key == "l"))
+        if fwd then
+            self.mp_ctrl:send_cmd_key(su, key)
+            self.audio:play_sfx(7)
+            return
+        end
+    end
 
     if key == "escape" then
         self.state = "game_menu"
@@ -2777,12 +3082,14 @@ function M:activate_menu_item()
             self.audio:play_sfx(9)
             self.state = "playing"
         elseif sel == 2 then
+            if self.mp_active then self.audio:play_sfx(0); return end
             self:save_game()
             self.popup_lines = { "GAME IS SAVED!", "PRESS ANY KEY" }
             self.popup_return_state = "game_menu"
             self.state = "popup"
             self.audio:play_sfx(9)
         elseif sel == 3 then
+            if self.mp_active then self.audio:play_sfx(0); return end
             local ok = self:load_game()
             self.popup_lines = ok and { "GAME IS LOADED!", "PRESS ANY KEY" } or { "NO SAVE FOUND!", "PRESS ANY KEY" }
             self.popup_return_state = "game_menu"
@@ -2802,11 +3109,13 @@ function M:activate_menu_item()
             self:save_settings()
             self.audio:play_sfx(7)
         elseif sel == 7 then
+            if self.mp_active then self.audio:play_sfx(0); return end
             self.fog_of_war = not self.fog_of_war
             if self.fog_of_war then self:reset_fog_of_war() end
             self:save_settings()
             self.audio:play_sfx(7)
         elseif sel == 8 then
+            if self.mp_active then self.audio:play_sfx(0); return end
             self:cycle_game_speed()
             self.audio:play_sfx(7)
         elseif sel == 9 then
@@ -2848,6 +3157,7 @@ function M:activate_menu_item()
             self:save_settings()
             self.audio:play_sfx(7)
         elseif sel == 14 then
+            if self.mp_ctrl then self.mp_ctrl:disconnect(self) end
             self.state = "intro"
             self.menu_sel = 1
             self.audio:play_music(0)
@@ -2857,6 +3167,10 @@ end
 
 --- Full RTS mouse movement: menu hover, command button hover, tile hover, browse tracking, and middle-drag pan.
 function M:mousemoved(vx, vy, dx, dy)
+    if self.renderer:is_modern_menu(self) then
+        self.renderer.menu_ui:mousemoved(vx, vy)
+        return
+    end
     if self.state == "intro" or self.state == "settings" then
         local count = #self:get_active_menu_items()
         if vx >= 96 and vx <= 224 and vy >= 142 and vy < 142 + count * 6 then
@@ -2969,14 +3283,15 @@ function M:mousereleased(vx, vy, button)
             local b = self.box_drag
             local lay = self.renderer.layout
             if math.abs(b.x2 - b.x1) >= 6 or math.abs(b.y2 - b.y1) >= 6 then
-                -- Box select all player mobile units (0..19) inside rectangle
+                -- Box select all own mobile units inside rectangle
                 local rx1, rx2 = math.min(b.x1, b.x2), math.max(b.x1, b.x2)
                 local ry1, ry2 = math.min(b.y1, b.y2), math.max(b.y1, b.y2)
                 local grp = {}
                 local first = nil
                 local count = 0
-                for u = 0, 19 do
-                    if self.unit_type[u] ~= 0 then
+                local umax = self.mp_active and 127 or 19
+                for u = 0, umax do
+                    if self.unit_type[u] ~= 0 and self:is_own_unit(u, self.local_player) and self:is_mobile_unit(u) then
                         local ux = lay.pf_x + (self.unit_x[u] - self.map_offs_x) * 16 + 8
                         local uy = lay.pf_y + (self.unit_y[u] - self.map_offs_y) * 16 + 8
                         if ux >= rx1 and ux <= rx2 and uy >= ry1 and uy <= ry2 then
@@ -2994,7 +3309,7 @@ function M:mousereleased(vx, vy, button)
                     self.audio:play_sfx(13)
                 end
             else
-                -- Single click: select unit or building at tile
+                -- Single click: select own unit or building at tile
                 local cx = math.floor((vx - lay.pf_x) / 16)
                 local cy = math.floor((vy - lay.pf_y) / 16)
                 if cx >= 0 and cx < lay.tiles_w and cy >= 0 and cy < lay.tiles_h then
@@ -3002,7 +3317,7 @@ function M:mousereleased(vx, vy, button)
                     local ty = self.map_offs_y + cy
                     local ax, ay = self:adjust_co_for_building(tx, ty)
                     local found = self:find_unit_at(ax, ay)
-                    if found then
+                    if found and self:is_own_unit(found, self.local_player) then
                         self.selected_group = nil
                         self.selected_unit = found
                         self.hilite_mode = 6
@@ -3020,6 +3335,10 @@ end
 --  Right click (2): Move selected unit, fire directly at enemy in range, aim missile silo, or cancel browse/menu.
 --  Middle click (3): Drag to pan camera.
 function M:mousepressed(vx, vy, button)
+    if self.renderer:is_modern_menu(self) then
+        self.renderer.menu_ui:mousepressed(self, vx, vy, button)
+        return
+    end
     -- Dismiss screens on click
     if self.state == "credits" or self.state == "popup" or self.state == "radar" then
         self:keypressed("return")
@@ -3159,44 +3478,25 @@ function M:mousepressed(vx, vy, button)
     end
 end
 
-function M:issue_right_click_order(tx, ty)
-    -- Collect squad units (either box-selected group or single selected_unit)
-    local squad = {}
-    if self.selected_group then
-        for u, _ in pairs(self.selected_group) do
-            if self.unit_type[u] ~= 0 then squad[#squad + 1] = u end
-        end
-        table.sort(squad)
-    end
-    if #squad == 0 then
-        squad[1] = self.selected_unit
-    end
-
+function M:exec_rclick_for_player(pid, squad, tx, ty)
     local su = squad[1]
     local ut = self.unit_type[su]
     local ai = self.unit_ai[su]
 
-    -- Factory (25) or HQ (20): right-click sets Rally Point for newly produced units!
     if #squad == 1 and (ut == 25 or ut == 20) then
         self.rally_points[su] = { x = tx, y = ty }
-        self:add_ping(tx, ty, "move")
-        self.audio:play_sfx(18)
-        return
+        return "move"
     end
 
-    -- Missile Silo: right-click sets target coordinates directly!
     if #squad == 1 and ut == 26 and ai == 0 then
         self.unit_dest_x[su] = tx
         self.unit_dest_y[su] = ty
-        self:add_ping(tx, ty, "attack")
-        self.audio:play_sfx(18)
-        return
+        return "attack"
     end
 
-    -- Check if right-clicking an enemy unit/building or a pickupable mineral
     local ax, ay = self:adjust_co_for_building(tx, ty)
     local target = self:find_unit_at(ax, ay)
-    local is_enemy = (target and target >= 64 and target <= 195)
+    local is_enemy = (target and self:is_enemy_unit(target, pid))
     local clicked_tile = self:map_get(tx, ty)
     local clicked_attr = self.tiledata.attrib[clicked_tile] or 0
     local is_mineral = (MINERAL_TILES[clicked_tile] and band(clicked_attr, 0x10) ~= 0)
@@ -3212,16 +3512,14 @@ function M:issue_right_click_order(tx, ty)
     for idx, u in ipairs(squad) do
         local u_t = self.unit_type[u]
         local u_ai = self.unit_ai[u]
-        if u <= 19 and u_t ~= 0 and (u_ai == 0 or u_ai == 43 or u_ai == 5 or u_ai == 38 or u_ai == 44 or u_ai == 45) then
+        if self:is_mobile_unit(u) and (u_ai == 0 or u_ai == 43 or u_ai == 5 or u_ai == 38 or u_ai == 44 or u_ai == 45) then
             if is_enemy and (u_t == 2 or u_t == 3 or u_t == 4 or u_t == 8 or u_t == 9 or u_t == 10) then
-                -- Continuous Attack-Chase AI: chase enemy & keep firing until destroyed!
                 self.unit_gen_b[u] = target
                 self.unit_ai[u] = 44
                 self.unit_paths[u] = nil
                 self.unit_timer[u] = 1
                 attack_any = true
             elseif u_t == 1 and is_mineral then
-                -- Builder Auto-Harvest AI: gather minerals to Smelter continuously (waits if Smelter full!)
                 self.unit_dest_x[u] = tx
                 self.unit_dest_y[u] = ty
                 self.unit_ai[u] = 45
@@ -3241,11 +3539,44 @@ function M:issue_right_click_order(tx, ty)
         end
     end
 
-    if attack_any then
-        self:add_ping(tx, ty, "attack")
+    if attack_any then return "attack"
+    elseif ordered_any then return "move" end
+    return nil
+end
+
+function M:issue_right_click_order(tx, ty)
+    -- Collect squad units (either box-selected group or single selected_unit)
+    local squad = {}
+    if self.selected_group then
+        for u, _ in pairs(self.selected_group) do
+            if self.unit_type[u] ~= 0 and self:is_own_unit(u, self.local_player) then
+                squad[#squad + 1] = u
+            end
+        end
+        table.sort(squad)
+    end
+    if #squad == 0 then
+        if self:is_own_unit(self.selected_unit, self.local_player) then
+            squad[1] = self.selected_unit
+        else
+            return
+        end
+    end
+
+    -- Multiplayer Client forwards order to Host and plays immediate local feedback!
+    if self.mp_active and not self.mp_is_host then
+        self.mp_ctrl:send_cmd_rclick(squad, tx, ty)
+        local ax, ay = self:adjust_co_for_building(tx, ty)
+        local target = self:find_unit_at(ax, ay)
+        local is_enemy = (target and self:is_enemy_unit(target, self.local_player))
+        self:add_ping(tx, ty, is_enemy and "attack" or "move")
         self.audio:play_sfx(18)
-    elseif ordered_any then
-        self:add_ping(tx, ty, "move")
+        return
+    end
+
+    local kind = self:exec_rclick_for_player(self.local_player, squad, tx, ty)
+    if kind then
+        self:add_ping(tx, ty, kind)
         self.audio:play_sfx(18)
     end
 end

@@ -244,4 +244,24 @@ function M.load_raw_zx7(filename)
     return zx7.decompress(data)
 end
 
+--- Load an optional user-supplied PNG/JPG image from assets/ (e.g. menu_hd.png).
+-- Returns nil gracefully if absent so open-source builds work without it.
+function M.load_optional_image(filename)
+    local candidates = {
+        ASSET_DIR .. filename,
+        ASSET_DIR .. filename:lower(),
+        filename,
+    }
+    for _, path in ipairs(candidates) do
+        if love.filesystem.getInfo(path) then
+            local ok, img = pcall(love.graphics.newImage, path)
+            if ok and img then
+                img:setFilter("linear", "linear")
+                return img
+            end
+        end
+    end
+    return nil
+end
+
 return M

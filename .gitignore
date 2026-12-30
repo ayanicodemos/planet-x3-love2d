@@ -15,6 +15,12 @@ assets/*.TDY
 assets/*.CG2
 assets/*.CGT
 assets/*.COM
+assets/*.png
+assets/*.PNG
+assets/*.jpg
+assets/*.JPG
+assets/*.webp
+assets/*.WEBP
 
 # Open-source / non-proprietary assets included from px3_ose
 !assets/README.md

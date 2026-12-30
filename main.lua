@@ -82,12 +82,21 @@ function love.keypressed(key)
         audio:play_sfx(7)
         return
     elseif key == "f4" then
-        -- Cycle game simulation speed (1x / 1.5x / 2x)
-        game:cycle_game_speed()
-        audio:play_sfx(7)
+        -- Cycle game simulation speed (locked by Host during multiplayer!)
+        if not game.mp_active then
+            game:cycle_game_speed()
+            audio:play_sfx(7)
+        else
+            audio:play_sfx(0)
+        end
         return
     end
     game:keypressed(key)
+end
+
+function love.textinput(text)
+    if missing_asset then return end
+    game:textinput(text)
 end
 
 function love.mousepressed(x, y, button)
@@ -110,9 +119,13 @@ end
 
 function love.wheelmoved(wx, wy)
     if missing_asset then return end
-    if wy ~= 0 and game.dynamic_view and game.state == "playing" then
-        renderer:adjust_zoom(wy)
-        renderer:compute_layout(game)
-        game:save_settings()
+    if wy ~= 0 then
+        if renderer:is_modern_menu(game) then
+            game:wheelmoved(wy)
+        elseif game.dynamic_view and game.state == "playing" then
+            renderer:adjust_zoom(wy)
+            renderer:compute_layout(game)
+            game:save_settings()
+        end
     end
 end

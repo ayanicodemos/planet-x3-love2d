@@ -678,6 +678,22 @@ function M:render_gameplay(game)
                 end
             end
 
+            -- Draw Rally Point flag if selected Factory/HQ has one set
+            local rp = game.rally_points and game.rally_points[su]
+            if rp then
+                local rcx = rp.x - ox
+                local rcy = rp.y - oy
+                if rcx >= 0 and rcx < tw and rcy >= 0 and rcy < th then
+                    local rx = lay.pf_x + rcx * 16 + 8
+                    local ry = lay.pf_y + rcy * 16 + 8
+                    set_pal_color(M.C.NORM_BRIGHT)
+                    love.graphics.rectangle("fill", rx - 1, ry - 5, 1, 10)
+                    love.graphics.rectangle("fill", rx, ry - 5, 5, 4)
+                    set_pal_color(M.C.WHITE)
+                    love.graphics.rectangle("line", rx - 4.5, ry + 1.5, 9, 5)
+                end
+            end
+
             -- Draw animated click order pings (green = move, red = attack)
             if game.pings then
                 for _, ping in ipairs(game.pings) do

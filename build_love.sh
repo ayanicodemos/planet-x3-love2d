@@ -25,6 +25,7 @@ files = [
     "src/assets.lua",
     "src/audio.lua",
     "src/game.lua",
+    "src/i18n.lua",
     "src/icons.lua",
     "src/menu_ui.lua",
     "src/mp.lua",
@@ -35,6 +36,15 @@ files = [
     "src/renderer.lua",
     "src/settings.lua",
     "src/zx7.lua",
+    "ui/flags/united_states.png",
+    "ui/flags/brazil.png",
+    "ui/flags/japan.png",
+    "ui/flags/israel.png",
+    "ui/fonts/NotoSans-Regular.ttf",
+    "ui/fonts/NotoSansHebrew-Regular.ttf",
+    "ui/fonts/DroidSansFallbackFull.ttf",
+    "ui/fonts/PublicPixel.ttf",
+    "ui/fonts/x8y12pxDenkiChip.ttf",
 ]
 
 with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:

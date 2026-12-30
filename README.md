@@ -1,7 +1,7 @@
 # Planet X3 (LÖVE2D Port)
 
 <p align="center">
-  <strong>English</strong> | <a href="README.pt-BR.md">Português (BR)</a> | <a href="README.ja.md">日本語</a>
+  <strong>English</strong> | <a href="README.pt-BR.md">Português (BR)</a> | <a href="README.ja.md">日本語</a> | <a href="README.he.md">עברית</a>
 </p>
 
 <p align="center">
@@ -30,7 +30,8 @@ It's a port of the open-source 8086 engine ([`px3_ose`](https://github.com/plane
 * **Modern RTS mouse controls, icon bar & A\* pathfinding:** Left-click selects a unit or **drag a box** to command a whole squad; right-click moves, **chases & auto-attacks enemies**, sends a **Builder to auto-harvest minerals to your Smelter** (waiting patiently when full!), or sets a **Factory/HQ Rally Point**. In Modern mode, the command panel switches to a **4×2 pixel-art icon grid** (real unit/building sprites + custom action icons, queue badges & hover cost tooltips). Press `J` (or click the info box) to jump straight to off-screen attack alerts.
 * **9 retro color modes + CRT scanlines:** Hit `F2` anytime for VGA 256, EGA 16, CGA Composite, CGA CMY/RGY, Hercules Green (instant Matrix mode), Amber CRT, CGA B&W, or Grayscale — plus `F3` for optional CRT scanlines.
 * **5 live sound chip modes & independent volumes:** Switch between **Win95 Sound** (stereo Sound Blaster 16 / OPL3-style), **MSX Sound** (MoonSound / OPL4-style stereo with harmonic shimmer & reverb), **AdLib (OPL2)**, **Tandy (SN76489)**, and **PC Speaker** right in the menus, with separate Music/SFX volume controls and automatic settings persistence.
-* **2–4 Player Multiplayer (LAN + Internet):** Play **PvP FFA**, **PvP 2v2**, or **Co-op vs. Protoids** with Host-Authoritative ENet UDP networking (zero desyncs!), automatic LAN discovery, Direct IP/VPN, and **6-digit Room IDs** (backed by a free Cloudflare Workers mini-tracker in [`relay/`](relay/README.md)). Includes balanced 2–4P map spawns with equal mineral fields & Gas Vents, team color badges, independent Fog of War, lobby chat, and Host-locked match settings.
+* **4 languages (EN / PT-BR / JA / HE) + Illustrated Field Manual:** Switch languages anytime via the top-right flags on the Main Menu or in Settings — with full **Hebrew RTL layout**, crisp pixel fonts for Japanese & Hebrew in-game HUDs, an illustrated **How to Play** manual using live game sprites, and a native-HD in-game `ESC` menu.
+* **2–4 Player Multiplayer (LAN + Internet) & Playable Protoids:** Play **PvP FFA**, **PvP 2v2**, or **Co-op** as **Humans or Protoids**, with automatic LAN discovery, Direct IP, and **6-digit Room IDs** over a free Cloudflare Workers WebSocket Relay ([`relay/`](relay/README.md)) that works straight through CGNAT. Includes balanced 2–4P map spawns with equal mineral fields & Gas Vents, team color badges, independent Fog of War, lobby chat, and Host-locked match settings.
 * **Dynamic Native-HD Menus & Visual Map Selector:** Modern mode upgrades the menus to native window resolution with crisp fonts, a **2-column Map Selector with live tactical map previews** rendered straight from the `.MAP` files, and a full 4-player Lobby (optional `assets/menu_hd.png` background supported; Classic mode keeps the authentic `320×200` DOS menus).
 * **Fog of War, Fighter Jets & Build Queues:** Optional 3-state **Fog of War** (makes Scouts and Radar shine!), playable **Fighter Jets** from inland Factories (fly over water/mountains!), **unit production queues** on Factories & HQ, on-map progress bars, and **1×/1.5×/2× game speed** (`F4`).
 * **All 14 maps & climates:** Includes Grassy, Snowy, Desert, map mirroring, and the bonus *Six Islands* map.

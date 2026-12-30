@@ -7,6 +7,7 @@ local palette = require("src.palette")
 local assets = require("src.assets")
 local icons_mod = require("src.icons")
 local MenuUI = require("src.menu_ui")
+local i18n = require("src.i18n")
 
 local M = {}
 
@@ -73,6 +74,9 @@ function M.new()
     self.menu_img = assets.load_screen_image("MENU.VGA")
     self.menu_hd_img = assets.load_optional_image("menu_hd.png")
     self.menu_ui = MenuUI.new()
+    self.hud_unicode_queue = {}
+    self.hud_font_size = 0
+    self.hud_font = nil
     self.game_img = assets.load_screen_image("SCREEN1.VGA")
     -- Quads to reuse authentic top & bottom HUD artwork from SCREEN1.VGA in dynamic mode
     self.hud_top_quad = love.graphics.newQuad(0, 0, 320, 10, 320, 200)
@@ -191,6 +195,9 @@ function M:set_color_mode(mode)
     self.menu_img = assets.load_screen_image("MENU.VGA")
     self.menu_hd_img = assets.load_optional_image("menu_hd.png")
     self.menu_ui = MenuUI.new()
+    self.hud_unicode_queue = {}
+    self.hud_font_size = 0
+    self.hud_font = nil
     self.game_img = assets.load_screen_image("SCREEN1.VGA")
     self:rebuild_cursors()
 end
@@ -229,6 +236,11 @@ function M:is_modern_menu(game)
     local st = game.state
     return st == "intro" or st == "map_select" or st == "settings"
         or st == "credits" or st == "mp_browser" or st == "mp_lobby"
+        or st == "how_to_play"
+end
+
+function M:is_modern_overlay(game)
+    return game.control_mode == "modern" and (game.state == "game_menu" or game.state == "popup")
 end
 
 function M:compute_layout(game)
@@ -301,12 +313,69 @@ function M:get_tileset(num)
     return self.tilesets[num]
 end
 
+function M:ensure_hud_font(sz)
+    local lang = i18n.get_lang()
+    sz = math.max(8, math.min(28, math.floor(sz + 0.5)))
+    local key = lang .. "_" .. tostring(sz)
+    if self.hud_font_key ~= key or not self.hud_font then
+        self.hud_font_key = key
+        local primary_path
+        local fb_path
+        local fsz = sz
+        if lang == "ja" then
+            primary_path = "ui/fonts/x8y12pxDenkiChip.ttf"
+            fb_path = "ui/fonts/DroidSansFallbackFull.ttf"
+            fsz = math.max(12, math.floor(sz * 1.15))
+        elseif lang == "he" then
+            primary_path = "ui/fonts/PublicPixel.ttf"
+            fb_path = "ui/fonts/NotoSansHebrew-Regular.ttf"
+            fsz = math.max(8, math.floor(sz * 0.85))
+        else
+            primary_path = "ui/fonts/NotoSans-Regular.ttf"
+        end
+        local f
+        if primary_path and love.filesystem.getInfo(primary_path) then
+            local ok, nf = pcall(love.graphics.newFont, primary_path, fsz, "mono")
+            if ok and nf then f = nf end
+        end
+        if not f then f = love.graphics.newFont(fsz) end
+        f:setFilter("nearest", "nearest")
+        if fb_path and love.filesystem.getInfo(fb_path) and f.setFallbacks then
+            local ok, fbf = pcall(love.graphics.newFont, fb_path, fsz)
+            if ok and fbf then
+                fbf:setFilter("nearest", "nearest")
+                pcall(f.setFallbacks, f, fbf)
+            end
+        end
+        self.hud_font = f
+    end
+end
+
 function M:draw_text(str, x, y, fg, bg)
     fg = fg or M.C.WHITE
+    local orig_len = #str
+    local tr = i18n.translate_hud(str)
+    local has_unicode = (tr ~= str) and (tr:find("[\128-\255]") ~= nil)
+    if has_unicode then
+        if bg ~= nil then
+            set_pal_color(bg)
+            love.graphics.rectangle("fill", x, y, orig_len * 8, 5)
+            love.graphics.setColor(1, 1, 1, 1)
+        end
+        self.hud_unicode_queue[#self.hud_unicode_queue + 1] = {
+            text = i18n.visual(tr),
+            x = x,
+            y = y,
+            w = orig_len * 8,
+            fg = fg,
+        }
+        return
+    end
+    str = tr
     local len = #str
     if bg ~= nil then
         set_pal_color(bg)
-        love.graphics.rectangle("fill", x, y, len * 8, 5)
+        love.graphics.rectangle("fill", x, y, math.max(orig_len, len) * 8, 5)
     end
     set_pal_color(fg)
     for i = 1, len do
@@ -456,6 +525,7 @@ function M:render(game)
     local mx, my = love.mouse.getPosition()
     self.mouse_vx, self.mouse_vy = self:screen_to_virtual(mx, my)
 
+    self.hud_unicode_queue = {}
     love.graphics.setCanvas(self.canvas)
     love.graphics.clear(0, 0, 0, 1)
     if game.state == "intro" or game.state == "settings" or game.state == "credits" then
@@ -466,14 +536,42 @@ function M:render(game)
         self:render_gameplay(game)
     end
 
-    -- Draw custom VGA pixel-art mouse cursor on top of everything
-    self:render_mouse_cursor(game)
+    local modern_overlay = self:is_modern_overlay(game)
+    -- Draw custom VGA pixel-art mouse cursor on top of everything (skip on canvas if HD overlay draws its own)
+    if not modern_overlay then
+        self:render_mouse_cursor(game)
+    end
 
     love.graphics.setCanvas()
 
     love.graphics.clear(0, 0, 0, 1)
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.draw(self.canvas, ox, oy, 0, scale, scale)
+
+    -- Flush translated Unicode HUD texts at crisp native resolution!
+    if #self.hud_unicode_queue > 0 then
+        self:ensure_hud_font(5.2 * scale)
+        local f = self.hud_font
+        local rtl = i18n.is_rtl()
+        love.graphics.setFont(f)
+        local fh = f:getHeight()
+        for _, it in ipairs(self.hud_unicode_queue) do
+            local tw = f:getWidth(it.text)
+            local maxw = math.max(it.w * scale, 24)
+            local xscale = (tw > maxw and tw > 0) and (maxw / tw) or 1.0
+            local draw_w = tw * xscale
+            local sx = rtl
+                and math.floor(ox + it.x * scale + math.max(0, maxw - draw_w))
+                or  math.floor(ox + it.x * scale)
+            local sy = math.floor(oy + it.y * scale + (5 * scale - fh) * 0.5)
+            love.graphics.setColor(0, 0, 0, 0.75)
+            love.graphics.print(it.text, sx + 1, sy + 1, 0, xscale, 1)
+            set_pal_color(it.fg)
+            love.graphics.print(it.text, sx, sy, 0, xscale, 1)
+        end
+        love.graphics.setColor(1, 1, 1, 1)
+        self.hud_unicode_queue = {}
+    end
 
     -- Optional retro CRT scanlines (F3)
     if self.scanlines then
@@ -485,6 +583,19 @@ function M:render(game)
             love.graphics.rectangle("fill", ox, sy, dw, 1)
         end
         love.graphics.setColor(1, 1, 1, 1)
+    end
+
+    -- Native-HD Modern in-game ESC menu & popup modal drawn crisp over the battlefield!
+    if modern_overlay then
+        if game.state == "game_menu" then
+            self.menu_ui:render_game_menu(game, ww, wh)
+        elseif game.state == "popup" then
+            self.menu_ui:render_popup(game, ww, wh)
+        end
+        if mx >= 0 and my >= 0 and mx < ww and my < wh then
+            love.graphics.setColor(1, 1, 1, 1)
+            love.graphics.draw(self.cursor_arrow, math.floor(mx), math.floor(my), 0, 2, 2)
+        end
     end
 end
 
@@ -1002,8 +1113,8 @@ function M:render_gameplay(game)
     self:render_status_window(game, ts, hx, by_off)
     self:render_command_window(game, ts, hx, by_off)
 
-    -- In-game ESC menu or popup overlay (centered in playfield)
-    if game.state == "game_menu" then
+    -- In-game ESC menu or popup overlay (Classic DOS mode only; Modern draws native-HD modal!)
+    if game.state == "game_menu" and not self:is_modern_overlay(game) then
         local items = game:get_active_menu_items()
         local mw, mh = 136, #items * 6 + 4
         local mx = math.floor((lay.vw - mw) / 2)
@@ -1017,7 +1128,7 @@ function M:render_gameplay(game)
             local is_sel = (i == game.menu_sel)
             self:draw_text(label, mx + 4, my + 2 + (i - 1) * 6, M.C.WHITE, is_sel and M.C.NORM_BRIGHT or M.C.BLACK)
         end
-    elseif game.state == "popup" then
+    elseif game.state == "popup" and not self:is_modern_overlay(game) then
         local mw, mh = 136, 56
         local mx = math.floor((lay.vw - mw) / 2)
         local my = math.floor((hby - mh) / 2)

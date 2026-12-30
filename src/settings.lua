@@ -20,6 +20,7 @@ local DEFAULTS = {
     minimap      = true,
     fog_of_war   = false,
     game_speed   = 1.0,
+    language     = "en",
 }
 
 function M.load()

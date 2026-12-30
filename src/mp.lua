@@ -3,6 +3,7 @@
 -- Client command forwarding, Map tile deltas, and 15 Hz state snapshots.
 
 local Net = require("src.net")
+local i18n = require("src.i18n")
 local MenuUI = require("src.menu_ui")
 local MP_SPAWNS = require("src.mp_spawns")
 
@@ -74,14 +75,14 @@ function M:open_browser(game)
     self.net:start_lan_listener()
     game.mp.lan_rooms = {}
     game.mp.status_msg = self.net.available
-        and "SCANNING LAN... OR ENTER ROOM ID / IP"
-        or "WARNING: LUA-ENET MISSING IN THIS LOVE BUILD"
+        and ""
+        or i18n.t("mp_unavail")
 end
 
 function M:host_room(game)
     local ok, err = self.net:start_host(Net.GAME_PORT)
     if not ok then
-        game.mp.status_msg = "HOST FAILED: " .. tostring(err)
+        game.mp.status_msg = i18n.t("mp_host_fail")
         game.audio:play_sfx(0)
         return false
     end
@@ -96,12 +97,11 @@ function M:host_room(game)
         { kind = "open",  name = "", color = 4, team = 2, faction = "protoids", ready = false },
     }
     game.mp.chat = {}
-    game:add_lobby_chat("SYSTEM", "HOSTING ROOM " .. rid .. " (LAN + CLOUDFLARE)")
-    local rok, rerr = self.net:connect_relay_host(rid)
+    local rok = self.net:connect_relay_host(rid)
     if rok then
-        game:add_lobby_chat("SYSTEM", "INTERNET RELAY ONLINE! SHARE ID: " .. rid)
+        game:add_lobby_chat("SYSTEM", i18n.t("mp_room_online", rid))
     else
-        game:add_lobby_chat("SYSTEM", "LAN ONLY (RELAY: " .. tostring(rerr) .. ")")
+        game:add_lobby_chat("SYSTEM", i18n.t("mp_room_local", rid))
     end
     game.state = "mp_lobby"
     game.audio:play_sfx(9)
@@ -115,7 +115,7 @@ function M:join_room(game, target)
         game.audio:play_sfx(0)
         return false
     end
-    game.mp.status_msg = "CONNECTING TO " .. tostring(info) .. "..."
+    game.mp.status_msg = i18n.t("mp_connecting")
     game.audio:play_sfx(7)
     return true
 end
@@ -664,11 +664,12 @@ function M:broadcast_snapshot(game)
     for u = 0, 215 do
         local ut = game.unit_type[u]
         if ut and ut ~= 0 then
-            ulist[#ulist + 1] = string.format("%d,%d,%d,%d,%d,%d,%d,%d,%d",
+            ulist[#ulist + 1] = string.format("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
                 u, ut, game.unit_owner[u] or 0,
                 game.unit_x[u] or 0, game.unit_y[u] or 0,
                 game.unit_tile[u] or 0, game.unit_health[u] or 0,
-                game.unit_ai[u] or 0, game.unit_working[u] or 0)
+                game.unit_ai[u] or 0, game.unit_working[u] or 0,
+                game.unit_gen_a[u] or 0, game.unit_gen_c[u] or 0)
         end
     end
 
@@ -714,8 +715,8 @@ function M:apply_snapshot(game, fields)
     local seen = {}
     local ustr = fields[5] or ""
     for entry in ustr:gmatch("[^;]+") do
-        local u, ut, own, ux, uy, tl, hp, ai, wrk =
-            entry:match("(%d+),(%d+),(%d+),(%d+),(%d+),(%d+),(%d+),(%d+),(%d+)")
+        local u, ut, own, ux, uy, tl, hp, ai, wrk, ga, gc =
+            entry:match("(%d+),(%d+),(%d+),(%d+),(%d+),(%d+),(%d+),(%d+),(%d+),(%d+),(%d+)")
         u = tonumber(u)
         if u then
             seen[u] = true
@@ -727,6 +728,8 @@ function M:apply_snapshot(game, fields)
             game.unit_health[u] = tonumber(hp)
             game.unit_ai[u] = tonumber(ai)
             game.unit_working[u] = tonumber(wrk)
+            game.unit_gen_a[u] = tonumber(ga) or 0
+            game.unit_gen_c[u] = tonumber(gc) or 0
         end
     end
     for u = 0, 215 do
@@ -794,13 +797,13 @@ function M:update(game, dt)
                 game.mp.slots[assigned].name = "PLAYER " .. assigned
                 game.mp.slots[assigned].ready = false
                 self.net:send_to_peer(peer, Net.encode_msg("WELCOME", { tostring(assigned) }), true)
-                game:add_lobby_chat("SYSTEM", "PLAYER " .. assigned .. " JOINED!")
+                game:add_lobby_chat("SYSTEM", i18n.t("mp_joined", assigned))
                 self:broadcast_lobby(game)
                 game.audio:play_sfx(7)
             elseif self.net.role == "client" then
                 -- Identify ourselves with our Callsign
                 self.net:send_to_host(Net.encode_msg("HELLO", { game.mp.player_name }), true)
-                game.mp.status_msg = "CONNECTED! ENTERING LOBBY..."
+                game.mp.status_msg = i18n.t("mp_connected")
             end
         end,
 
@@ -814,16 +817,16 @@ function M:update(game, dt)
                     game.mp.slots[pid].kind = "open"
                     game.mp.slots[pid].name = ""
                     game.mp.slots[pid].ready = false
-                    game:add_lobby_chat("SYSTEM", (pname ~= "" and pname or ("P" .. pid)) .. " LEFT")
+                    game:add_lobby_chat("SYSTEM", i18n.t("mp_left", (pname ~= "" and pname or ("P" .. pid))))
                     self:broadcast_lobby(game)
                 end
             elseif self.net.role == "client" then
                 self:disconnect(game)
-                game.mp.status_msg = "DISCONNECTED FROM HOST"
+                game.mp.status_msg = i18n.t("mp_disc")
                 if game.state == "mp_lobby" or game.state == "playing" then
                     game.state = "mp_browser"
                     self:open_browser(game)
-                    game.mp.status_msg = "DISCONNECTED FROM HOST"
+                    game.mp.status_msg = i18n.t("mp_disc")
                 end
             end
         end,

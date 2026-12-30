@@ -8,6 +8,7 @@ local assets = require("src.assets")
 local renderer_mod = require("src.renderer")
 local pathfind = require("src.pathfind")
 local settings = require("src.settings")
+local i18n = require("src.i18n")
 local MP = require("src.mp")
 
 local M = {}
@@ -139,6 +140,7 @@ function M.new(renderer, audio)
 
     -- Load persisted user preferences
     local cfg = settings.load()
+    i18n.set_lang(cfg.language or "en")
     self.control_mode = (cfg.control_mode == "classic") and "classic" or "modern"
     self.dynamic_view = cfg.dynamic_view
     self.edge_scroll  = cfg.edge_scroll
@@ -226,6 +228,7 @@ function M:save_settings()
         minimap      = self.show_minimap,
         fog_of_war   = self.fog_of_war,
         game_speed   = self.game_speed,
+        language     = i18n.get_lang(),
     })
 end
 
@@ -384,7 +387,7 @@ function M:queue_production(bldg, prod_ai, cost_id)
     else
         if not q then q = {}; self.build_queue[bldg] = q end
         q[#q + 1] = { ai = prod_ai, cost = cost_id }
-        self.audio:play_sfx(18)
+        self.audio:play_sfx(7)
     end
 end
 
@@ -950,23 +953,31 @@ end
 function M:run_unit_ai(u, ai)
     if ai == 1 then -- Power Station
         self.unit_timer[u] = 90
+        local own = self.mp_active and (self.unit_owner[u] or 1) or 1
+        local pmin = self.mp_active and 16 or 20
+        local pmax = self.mp_active and 127 or 63
         local count = 0
-        for p = 20, 63 do
-            if self.unit_type[p] == 23 and self.unit_gen_a[p] == u then
+        for p = pmin, pmax do
+            if self.unit_type[p] == 23 and self.unit_gen_a[p] == u and (not self.mp_active or self:is_own_unit(p, own)) then
                 count = count + 1
             end
         end
         self.unit_gen_a[u] = count
         if count > 0 then
-            self.qty_energy = math.min(255, self.qty_energy + count)
+            self:with_player_res(own, function()
+                self.qty_energy = math.min(255, self.qty_energy + count)
+            end)
         end
 
     elseif ai == 2 then -- Solar Panel
         self.unit_timer[u] = 60
+        local own = self.mp_active and (self.unit_owner[u] or 1) or 1
+        local pmin = self.mp_active and 16 or 20
+        local pmax = self.mp_active and 127 or 63
         local ux, uy = self.unit_x[u], self.unit_y[u]
         local linked = 0
-        for p = 20, 63 do
-            if self.unit_type[p] == 22 then
+        for p = pmin, pmax do
+            if self.unit_type[p] == 22 and (not self.mp_active or self:is_own_unit(p, own)) then
                 if math.abs(self.unit_x[p] - ux) <= 6 and math.abs(self.unit_y[p] - uy) <= 6 then
                     linked = p
                     break
@@ -1142,7 +1153,10 @@ function M:run_unit_ai(u, ai)
             local t = self:map_get(mx, my)
             if MINERAL_TILES[t] then
                 local yield = (t == 0x06 or t == 0x07) and 25 or 12
-                self.qty_minerals = math.min(255, self.qty_minerals + yield)
+                local own = self.mp_active and (self.unit_owner[u] or 1) or 1
+                self:with_player_res(own, function()
+                    self.qty_minerals = math.min(255, self.qty_minerals + yield)
+                end)
                 self:map_set(mx, my, 0x01) -- grass
             end
             self.unit_working[u] = 0
@@ -1151,7 +1165,10 @@ function M:run_unit_ai(u, ai)
 
     elseif ai == 10 then -- Gas Refinery
         self.unit_timer[u] = 120
-        self.qty_gas = math.min(255, self.qty_gas + 2)
+        local own = self.mp_active and (self.unit_owner[u] or 1) or 1
+        self:with_player_res(own, function()
+            self.qty_gas = math.min(255, self.qty_gas + 2)
+        end)
 
     elseif ai == 11 then -- Projectile
         self:ai_projectile(u)
@@ -1431,13 +1448,15 @@ function M:ai_attack_chase(u)
     end
 end
 
-function M:find_nearest_smelter_drop(ux, uy)
+function M:find_nearest_smelter_drop(ux, uy, owner)
     local best_smelter, best_sd = nil, 1e9
     local best_dx, best_dy = nil, nil
     local offsets = { {-1,0}, {-1,1}, {2,0}, {2,1}, {0,-1}, {1,-1}, {0,2}, {1,2} }
 
-    for s = 20, 63 do
-        if self.unit_type[s] == 27 then
+    local smin = self.mp_active and 16 or 20
+    local smax = self.mp_active and 127 or 63
+    for s = smin, smax do
+        if self.unit_type[s] == 27 and (not self.mp_active or self:is_own_unit(s, owner)) then
             local sx, sy = self.unit_x[s], self.unit_y[s]
             local sd = math.abs(sx - ux) + math.abs(sy - uy)
             if sd < best_sd then
@@ -1461,8 +1480,39 @@ function M:find_nearest_smelter_drop(ux, uy)
     return best_smelter, best_dx, best_dy
 end
 
-function M:find_nearest_pickup_mineral(cx, cy)
-    local best_d, bx, by = 1e9, nil, nil
+function M:is_near_any_smelter(x, y)
+    local smin = self.mp_active and 16 or 20
+    local smax = self.mp_active and 127 or 63
+    for s = smin, smax do
+        if self.unit_type[s] == 27 then
+            local sx, sy = self.unit_x[s], self.unit_y[s]
+            if x >= sx - 1 and x <= sx + 2 and y >= sy - 1 and y <= sy + 2 then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+function M:has_approach_tile(u, gx, gy)
+    local ux, uy = self.unit_x[u], self.unit_y[u]
+    for dy = -1, 1 do
+        for dx = -1, 1 do
+            if not (dx == 0 and dy == 0) then
+                local nx, ny = gx + dx, gy + dy
+                if nx >= 0 and nx <= 255 and ny >= 0 and ny <= 127 then
+                    if (nx == ux and ny == uy) or self:can_unit_enter(u, nx, ny) then
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+function M:find_nearest_pickup_mineral(u, cx, cy, skip_key)
+    local best_score, bx, by = 1e9, nil, nil
     local r = 32
     local x1 = math.max(0, cx - r)
     local x2 = math.min(255, cx + r)
@@ -1471,25 +1521,18 @@ function M:find_nearest_pickup_mineral(cx, cy)
     for y = y1, y2 do
         local row = y * 256
         for x = x1, x2 do
-            local t = self.map[row + x] or 0
-            if MINERAL_TILES[t] then
-                local attr = self.tiledata.attrib[t] or 0
-                if band(attr, 0x10) ~= 0 then
-                    -- Make sure it's not already sitting next to a Smelter!
-                    local near_smelter = false
-                    for s = 20, 63 do
-                        if self.unit_type[s] == 27 then
-                            local sx, sy = self.unit_x[s], self.unit_y[s]
-                            if x >= sx - 1 and x <= sx + 2 and y >= sy - 1 and y <= sy + 2 then
-                                near_smelter = true
-                                break
-                            end
-                        end
-                    end
-                    if not near_smelter then
+            if not skip_key or (row + x) ~= skip_key then
+                local t = self.map[row + x] or 0
+                if MINERAL_TILES[t] then
+                    local attr = self.tiledata.attrib[t] or 0
+                    local can_pick = (band(attr, 0x10) ~= 0)
+                    local can_bull = (band(attr, 0x04) ~= 0)
+                    if (can_pick or can_bull) and not self:is_near_any_smelter(x, y) and self:has_approach_tile(u, x, y) then
                         local d = math.abs(x - cx) + math.abs(y - cy)
-                        if d < best_d then
-                            best_d, bx, by = d, x, y
+                        -- Slight preference (+3) for already-pickupable rocks, but break nearby boulders instead of marching far away!
+                        local score = d + (can_pick and 0 or 3)
+                        if score < best_score then
+                            best_score, bx, by = score, x, y
                         end
                     end
                 end
@@ -1525,9 +1568,11 @@ function M:ai_auto_harvest(u)
     local ux, uy = self.unit_x[u], self.unit_y[u]
     local carry = self.unit_gen_c[u] or 0
 
+    local own = self.mp_active and (self.unit_owner[u] or 1) or 1
+
     if carry ~= 0 then
         -- Phase 2: Deliver mineral to nearest Smelter (wait if full!)
-        local smelter, dx, dy = self:find_nearest_smelter_drop(ux, uy)
+        local smelter, dx, dy = self:find_nearest_smelter_drop(ux, uy, own)
         if not smelter then
             self.unit_ai[u] = 0
             self.unit_paths[u] = nil
@@ -1554,7 +1599,6 @@ function M:ai_auto_harvest(u)
                 self.unit_paths[u] = nil
                 self.unit_dest_x[u] = 0
                 self.unit_dest_y[u] = 0
-                self.audio:play_sfx(18)
                 return
             end
         end
@@ -1569,24 +1613,31 @@ function M:ai_auto_harvest(u)
         end
         self:ai_step_adjacent(u, dx, dy)
     else
-        -- Phase 1: Find & pick up mineral (only if a Smelter exists, or wait if Smelter is full)
-        local smelter, dx, _ = self:find_nearest_smelter_drop(ux, uy)
+        -- Phase 1: Find & pick up mineral (or auto-bulldoze large boulders 0x0E/0x0F first!)
+        local smelter, dx, _ = self:find_nearest_smelter_drop(ux, uy, own)
+        local mx, my = self.unit_dest_x[u], self.unit_dest_y[u]
+        local cur_t = self:map_get(mx, my)
+        local cur_attr = self.tiledata.attrib[cur_t] or 0
+        local is_boulder = MINERAL_TILES[cur_t] and band(cur_attr, 0x10) == 0 and band(cur_attr, 0x04) ~= 0
+
         if not smelter then
-            self.unit_ai[u] = 0
-            self.unit_paths[u] = nil
-            return
-        end
-        -- If Smelter perimeter is completely full, wait until space opens before fetching!
-        if not dx then
+            -- Even without a Smelter, allow finishing an explicit right-click boulder break
+            if not is_boulder then
+                self.unit_ai[u] = 0
+                self.unit_paths[u] = nil
+                return
+            end
+        elseif not dx then
+            -- Smelter perimeter is completely full: wait until space opens before fetching!
             self.unit_timer[u] = 18
             return
         end
 
-        local mx, my = self.unit_dest_x[u], self.unit_dest_y[u]
-        local cur_t = self:map_get(mx, my)
-        local cur_attr = self.tiledata.attrib[cur_t] or 0
-        if not (MINERAL_TILES[cur_t] and band(cur_attr, 0x10) ~= 0) then
-            mx, my = self:find_nearest_pickup_mineral(ux, uy)
+        local valid_target = MINERAL_TILES[cur_t]
+            and (band(cur_attr, 0x10) ~= 0 or band(cur_attr, 0x04) ~= 0)
+            and not self:is_near_any_smelter(mx, my)
+        if not valid_target then
+            mx, my = self:find_nearest_pickup_mineral(u, ux, uy)
             if not mx then
                 self.unit_ai[u] = 0
                 self.unit_paths[u] = nil
@@ -1601,14 +1652,65 @@ function M:ai_auto_harvest(u)
             local t = self:map_get(mx, my)
             local attr = self.tiledata.attrib[t] or 0
             if MINERAL_TILES[t] and band(attr, 0x10) ~= 0 then
+                if not smelter then
+                    self.unit_ai[u] = 0
+                    self.unit_paths[u] = nil
+                    return
+                end
                 self.unit_gen_c[u] = t
                 self:map_set(mx, my, 0x01)
                 self.unit_paths[u] = nil
-                self.audio:play_sfx(18)
+                return
+            elseif MINERAL_TILES[t] and band(attr, 0x04) ~= 0 then
+                -- Auto-bulldoze large boulder (0x0F -> 0x0E -> 0x0D) until pickupable!
+                local dest = self.tiledata.destruct[t] or 0x0D
+                self:map_set(mx, my, dest)
+                self.unit_timer[u] = 10
+                if self:is_own_unit(u, self.local_player) then
+                    self.audio:play_sfx(11)
+                end
                 return
             end
         end
-        self:ai_step_adjacent(u, mx, my)
+
+        if not self:ai_step_adjacent(u, mx, my) then
+            -- Target is blocked (e.g. inner boulder in a cluster or across water):
+            -- First check if there's an adjacent mineral/boulder we can work on right here!
+            local adj_x, adj_y = nil, nil
+            for dy = -1, 1 do
+                for ddx = -1, 1 do
+                    if not (ddx == 0 and dy == 0) then
+                        local nx, ny = ux + ddx, uy + dy
+                        local nt = self:map_get(nx, ny)
+                        if MINERAL_TILES[nt] and not self:is_near_any_smelter(nx, ny) then
+                            local na = self.tiledata.attrib[nt] or 0
+                            if band(na, 0x10) ~= 0 or band(na, 0x04) ~= 0 then
+                                adj_x, adj_y = nx, ny
+                                break
+                            end
+                        end
+                    end
+                end
+                if adj_x then break end
+            end
+
+            if adj_x then
+                self.unit_dest_x[u] = adj_x
+                self.unit_dest_y[u] = adj_y
+                self.unit_paths[u] = nil
+            else
+                -- Otherwise pick a different reachable mineral (skipping the blocked one)
+                local nmx, nmy = self:find_nearest_pickup_mineral(u, ux, uy, my * 256 + mx)
+                if nmx then
+                    self.unit_dest_x[u] = nmx
+                    self.unit_dest_y[u] = nmy
+                    self.unit_paths[u] = nil
+                else
+                    self.unit_ai[u] = 0
+                    self.unit_paths[u] = nil
+                end
+            end
+        end
     end
 end
 
@@ -1765,8 +1867,8 @@ end
 
 function M:damage_unit(u, dmg)
     if self.unit_type[u] == 0 then return end
-    -- Off-screen attack alert for player units/buildings
-    if u < 64 and self.alert_cooldown <= 0 then
+    -- Off-screen attack alert for local player's own units/buildings
+    if self:is_own_unit(u, self.local_player) and self.alert_cooldown <= 0 then
         local ux, uy = self.unit_x[u], self.unit_y[u]
         local tw = self.view_tiles_w or 19
         local th = self.view_tiles_h or 9
@@ -1790,7 +1892,7 @@ end
 function M:kill_unit(u)
     local x, y = self.unit_x[u], self.unit_y[u]
     local ut = self.unit_type[u]
-    local is_2x2 = (u >= 20 and u < 64) or (u >= 128 and ut ~= 30 and ut ~= 34)
+    local is_2x2 = (ut >= 20 and ut <= 27) or (ut >= 33 and ut <= 39)
     if is_2x2 then
         self:map_set(x, y, 0xBE)
         self:map_set(x + 1, y, 0xBF)
@@ -2536,11 +2638,17 @@ function M:start_browse(big_cursor, callback)
 end
 
 function M:cycle_unit(dir)
-    local start = self.selected_unit
-    if start > 19 then start = (dir > 0) and 19 or 0 end
-    local cur = start
-    for _ = 1, 20 do
-        cur = (cur + dir) % 20
+    local lo, hi = 0, 19
+    if self.mp_active then
+        local rng = MP.SLOT_RANGES[self.local_player]
+        if rng then lo, hi = rng.mob_a, rng.mob_b end
+    end
+    local span = hi - lo + 1
+    local cur = self.selected_unit
+    if cur < lo or cur > hi then cur = (dir > 0) and hi or lo end
+    for _ = 1, span do
+        cur = cur + dir
+        if cur > hi then cur = lo elseif cur < lo then cur = hi end
         if self.unit_type[cur] ~= 0 then
             self.selected_group = nil
             self.selected_unit = cur
@@ -2555,11 +2663,17 @@ function M:cycle_unit(dir)
 end
 
 function M:cycle_building(dir)
+    local lo, hi = 20, 63
+    if self.mp_active then
+        local rng = MP.SLOT_RANGES[self.local_player]
+        if rng then lo, hi = rng.bld_a, rng.bld_b end
+    end
+    local span = hi - lo + 1
     local cur = self.selected_unit
-    if cur < 20 or cur > 63 then cur = (dir > 0) and 63 or 20 end
-    for _ = 1, 44 do
+    if cur < lo or cur > hi then cur = (dir > 0) and hi or lo end
+    for _ = 1, span do
         cur = cur + dir
-        if cur > 63 then cur = 20 elseif cur < 20 then cur = 63 end
+        if cur > hi then cur = lo elseif cur < lo then cur = hi end
         if self.unit_type[cur] ~= 0 and self.unit_type[cur] ~= 23 then
             self.selected_group = nil
             self.selected_unit = cur
@@ -3356,6 +3470,10 @@ function M:mousemoved(vx, vy, dx, dy)
     if self.renderer:is_modern_menu(self) then
         self.renderer.menu_ui:mousemoved(vx, vy)
         return
+    elseif self.renderer:is_modern_overlay(self) then
+        local mx, my = love.mouse.getPosition()
+        self.renderer.menu_ui:mousemoved(mx, my)
+        return
     end
     if self.state == "intro" or self.state == "settings" then
         local count = #self:get_active_menu_items()
@@ -3524,6 +3642,18 @@ function M:mousepressed(vx, vy, button)
     if self.renderer:is_modern_menu(self) then
         self.renderer.menu_ui:mousepressed(self, vx, vy, button)
         return
+    elseif self.renderer:is_modern_overlay(self) then
+        if button == 2 then
+            if self.state == "game_menu" then
+                self.state = "playing"; self.audio:play_sfx(9)
+            elseif self.state == "popup" then
+                self.state = self.popup_return_state or "game_menu"; self.audio:play_sfx(9)
+            end
+            return
+        end
+        local mx, my = love.mouse.getPosition()
+        self.renderer.menu_ui:mousepressed(self, mx, my, button)
+        return
     end
     -- Dismiss screens on click
     if self.state == "credits" or self.state == "popup" or self.state == "radar" then
@@ -3685,7 +3815,7 @@ function M:exec_rclick_for_player(pid, squad, tx, ty)
     local is_enemy = (target and self:is_enemy_unit(target, pid))
     local clicked_tile = self:map_get(tx, ty)
     local clicked_attr = self.tiledata.attrib[clicked_tile] or 0
-    local is_mineral = (MINERAL_TILES[clicked_tile] and band(clicked_attr, 0x10) ~= 0)
+    local is_mineral = (MINERAL_TILES[clicked_tile] and (band(clicked_attr, 0x10) ~= 0 or band(clicked_attr, 0x04) ~= 0))
 
     local spread = {
         {0,0}, {1,0}, {-1,0}, {0,1}, {0,-1},
@@ -3756,14 +3886,14 @@ function M:issue_right_click_order(tx, ty)
         local target = self:find_unit_at(ax, ay)
         local is_enemy = (target and self:is_enemy_unit(target, self.local_player))
         self:add_ping(tx, ty, is_enemy and "attack" or "move")
-        self.audio:play_sfx(18)
+        self.audio:play_sfx(is_enemy and 7 or 17)
         return
     end
 
     local kind = self:exec_rclick_for_player(self.local_player, squad, tx, ty)
     if kind then
         self:add_ping(tx, ty, kind)
-        self.audio:play_sfx(18)
+        self.audio:play_sfx((kind == "attack") and 7 or 17)
     end
 end
 

@@ -1,7 +1,7 @@
 # Planet X3 (Port para LÖVE2D)
 
 <p align="center">
-  <a href="README.md">English</a> | <strong>Português (BR)</strong> | <a href="README.ja.md">日本語</a>
+  <a href="README.md">English</a> | <strong>Português (BR)</strong> | <a href="README.ja.md">日本語</a> | <a href="README.he.md">עברית</a>
 </p>
 
 <p align="center">
@@ -30,7 +30,8 @@ Ele foi portado a partir da engine open-source em Assembly 8086 ([`px3_ose`](htt
 * **Mouse RTS completo, barra de ícones + Auto-Ataque + Auto-Coleta + A\*:** Botão esquerdo seleciona ou **arrasta uma caixa** pra comandar um pelotão; botão direito move, **persegue e ataca inimigos automaticamente**, manda o **Builder coletar cristais/pedras sozinho pro Smelter** (esperando abrir vaga quando enche!) ou define **Rally Point** na Fábrica/HQ. No modo Modern, o painel de comandos vira uma **grade 4×2 de ícones em pixel art** (sprites reais das unidades/prédios + ícones de ação, contador de fila e tooltip de custo ao passar o mouse). Aperte `J` (ou clique na caixa de informações) pra pular direto pro alerta de ataque!
 * **9 modos de cores retrô + Scanlines CRT:** Aperte `F2` a qualquer hora pra testar VGA 256, EGA 16, CGA Composite, CGA CMY/RGY, Hercules Verde (modo Matrix instantâneo), Monitor Âmbar, CGA P&B ou Escala de Cinza — e `F3` pra ligar/desligar scanlines de monitor de tubo.
 * **5 modos de som ao vivo + volumes separados:** Alterne entre **Win95 Sound** (estéreo estilo Sound Blaster 16 / OPL3), **MSX Sound** (estilo MoonSound / OPL4 com brilho harmônico e reverb), **AdLib (OPL2)**, **Tandy (SN76489)** e **PC Speaker** nos menus, com volume independente pra Música/SFX e preferências salvas automaticamente.
-* **Multiplayer de 2 a 4 Jogadores (LAN + Internet):** Jogue **PvP FFA**, **PvP 2v2** ou **Co-op vs. Protoids** com rede Host-Authoritative em ENet UDP (zero *desync*!), descoberta automática na LAN, IP direto/VPN e **Room ID de 6 dígitos** (usando o mini-tracker gratuito em [`relay/`](relay/README.md)). Spawns balanceados para 2–4 jogadores com campos de minérios e Gas Vents equivalentes, cores de time no mapa/minimapa, Fog of War independente, chat no lobby e regras travadas pelo Host.
+* **4 idiomas (EN / PT-BR / JA / HE) + Manual de Campo Ilustrado:** Troque o idioma na hora pelas bandeiras no topo do Menu Principal ou nas Configurações — com **layout RTL completo em hebraico**, fontes pixeladas para japonês e hebraico no HUD, Manual de Campo ilustrado usando os sprites reais do jogo e menu `ESC` em HD.
+* **Multiplayer de 2 a 4 Jogadores (LAN + Internet) & Protoids jogáveis:** Jogue **PvP FFA**, **PvP 2v2** ou **Co-op** de **Humanos ou Protoids**, com descoberta automática na LAN, IP direto e **Room ID de 6 dígitos** via Cloudflare Workers Relay gratuito ([`relay/`](relay/README.md)) sem precisar abrir portas. Spawns balanceados para 2–4 jogadores com campos de minérios e Gas Vents equivalentes, cores de time, Fog of War independente, chat no lobby e regras travadas pelo Host.
 * **Menus Dinâmicos em HD + Seletor Visual de Mapas:** No modo Modern, os menus rodam na resolução nativa da tela com fontes nítidas, **Seletor de Mapas em 2 colunas com preview tático ao vivo** gerado direto dos arquivos `.MAP` e Lobby 4P completo (suporta fundo HD opcional em `assets/menu_hd.png`; no modo Classic o menu `320×200` do DOS continua intacto).
 * **Fog of War, Caça (Fighter Jet) e Fila de Produção:** **Névoa de Guerra** opcional (deixa o Scout e o Radar muito úteis!), **Fighter Jets** construídos em Fábricas longe da água (voam sobre rios e montanhas!), **fila de criação de unidades** na Fábrica e HQ, barrinhas de progresso no mapa e velocidade **1×/1.5×/2×** (`F4`).
 * **Todos os 14 mapas e climas:** Grama, neve, deserto, espelhamento de mapa e até o mapa bônus *Six Islands*.

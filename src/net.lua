@@ -453,10 +453,10 @@ end
 function M:connect(target)
     local addr = (target or ""):gsub("^%s+", ""):gsub("%s+$", "")
     if #addr == 0 then
-        return false, "EMPTY ADDRESS"
+        return false, "Enter a Room ID or IP address."
     end
 
-    -- 6-digit Room ID: prefer LAN if discovered locally, otherwise connect via Cloudflare WebSocket Relay!
+    -- 6-digit Room ID: prefer LAN if discovered locally, otherwise connect via online relay
     if addr:match("^%d%d%d%d%d%d$") then
         local found_lan = nil
         for _, rm in pairs(self.lan_rooms) do
@@ -472,19 +472,19 @@ function M:connect(target)
             local ws, err = WS.connect(M.RELAY_HOST, M.RELAY_PORT, "/ws?id=" .. addr .. "&role=client")
             if not ws then
                 self.last_error = err
-                return false, err
+                return false, "Could not connect to room " .. addr .. "."
             end
             self.ws = ws
             self.server_peer = { _is_ws = true }
             self.ws_connect_fired = false
             self.role = "client"
-            return true, "CLOUDFLARE RELAY (ROOM " .. addr .. ")"
+            return true, "Room " .. addr
         end
     end
 
-    -- Direct IP / LAN ENet UDP connection
+    -- Direct IP / LAN ENet connection
     if not ok_enet then
-        return false, "LUA-ENET NOT AVAILABLE"
+        return false, "Multiplayer is unavailable in this build."
     end
     if not addr:find(":", 1, true) then
         addr = addr .. ":" .. tostring(M.GAME_PORT)
@@ -493,11 +493,11 @@ function M:connect(target)
 
     local ok, h = pcall(enet.host_create, nil, 1, 2)
     if not ok or not h then
-        return false, "FAILED TO INIT ENET CLIENT"
+        return false, "Could not start connection."
     end
     local cok, peer = pcall(function() return h:connect(addr, 2) end)
     if not cok or not peer then
-        return false, "INVALID ADDRESS: " .. addr
+        return false, "Invalid Room ID or address."
     end
     self.host = h
     self.server_peer = peer

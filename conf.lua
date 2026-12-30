@@ -6,7 +6,7 @@ function love.conf(t)
     t.version = "11.4"
     t.console = false
 
-    t.window.title = "Planet X3 (LÖVE2D Port)"
+    t.window.title = "Planet X3"
     t.window.width = 960
     t.window.height = 600
     t.window.minwidth = 320

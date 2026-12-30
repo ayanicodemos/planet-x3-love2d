@@ -22,6 +22,10 @@ It's a port of the open-source 8086 engine ([`px3_ose`](https://github.com/plane
 
 ## Stuff it does
 
+<p align="center">
+  <img src="docs/gameplay-snow.png" alt="Planet X3 snowy map with Fog of War, Fighter Jet, and Modern 4x2 pixel-art icon bar" width="100%">
+</p>
+
 * **Bigger playfield & free RTS camera:** Resize the window or hit `F11` for fullscreen and the map expands to fill the screen (kinda like a TARDIS, bigger on the inside). Scroll with the **screen edges**, **middle-click drag**, or by clicking/dragging the **live minimap** (`N` to toggle, `C` to center on your selected unit). Mouse wheel zooms 1×–4×, or switch back to classic `320×200` in the `ESC` menu.
 * **Modern RTS mouse controls, icon bar & A\* pathfinding:** Left-click selects a unit or **drag a box** to command a whole squad; right-click moves, **chases & auto-attacks enemies**, sends a **Builder to auto-harvest minerals to your Smelter** (waiting patiently when full!), or sets a **Factory/HQ Rally Point**. In Modern mode, the command panel switches to a **4×2 pixel-art icon grid** (real unit/building sprites + custom action icons, queue badges & hover cost tooltips). Press `J` (or click the info box) to jump straight to off-screen attack alerts.
 * **9 retro color modes + CRT scanlines:** Hit `F2` anytime for VGA 256, EGA 16, CGA Composite, CGA CMY/RGY, Hercules Green (instant Matrix mode), Amber CRT, CGA B&W, or Grayscale — plus `F3` for optional CRT scanlines.

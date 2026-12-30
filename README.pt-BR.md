@@ -22,6 +22,10 @@ Ele foi portado a partir da engine open-source em Assembly 8086 ([`px3_ose`](htt
 
 ## O que tem de legal aqui
 
+<p align="center">
+  <img src="docs/gameplay-snow.png" alt="Planet X3 no mapa de neve com Fog of War, Fighter Jet e barra de ícones em pixel art" width="100%">
+</p>
+
 * **Mapa dinâmico & câmera livre de RTS:** Redimensione a janela ou aperte `F11` pra tela cheia e o mapa cresce pra ocupar a tela toda (tipo uma TARDIS, maior por dentro). Role a câmera pelas **bordas da tela**, arrastando o **botão do meio** ou clicando/arrastando no **minimapa ao vivo** (`N` liga/desliga, `C` centraliza na unidade). Rodinha do mouse ajusta o zoom de 1× até 4×, e dá pra voltar pro clássico `320×200` no menu `ESC`.
 * **Mouse RTS completo, barra de ícones + Auto-Ataque + Auto-Coleta + A\*:** Botão esquerdo seleciona ou **arrasta uma caixa** pra comandar um pelotão; botão direito move, **persegue e ataca inimigos automaticamente**, manda o **Builder coletar cristais/pedras sozinho pro Smelter** (esperando abrir vaga quando enche!) ou define **Rally Point** na Fábrica/HQ. No modo Modern, o painel de comandos vira uma **grade 4×2 de ícones em pixel art** (sprites reais das unidades/prédios + ícones de ação, contador de fila e tooltip de custo ao passar o mouse). Aperte `J` (ou clique na caixa de informações) pra pular direto pro alerta de ataque!
 * **9 modos de cores retrô + Scanlines CRT:** Aperte `F2` a qualquer hora pra testar VGA 256, EGA 16, CGA Composite, CGA CMY/RGY, Hercules Verde (modo Matrix instantâneo), Monitor Âmbar, CGA P&B ou Escala de Cinza — e `F3` pra ligar/desligar scanlines de monitor de tubo.

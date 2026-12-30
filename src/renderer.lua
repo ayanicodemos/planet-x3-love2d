@@ -117,6 +117,7 @@ function M.new()
     self.minimap_img:setFilter("nearest", "nearest")
     self.minimap_timer = 0
     self.minimap_rect = nil
+    self.quick_btns = nil
     self.scanlines = false
 
     -- Dynamic layout state (updated every frame)
@@ -728,41 +729,95 @@ function M:render_gameplay(game)
             end
         end
 
-        -- Live clickable minimap (modern + dynamic mode only)
-        if is_modern and lay.dynamic and game.show_minimap and lay.vw >= 380 and (hby - 10) >= 80 then
+        -- Live clickable minimap: docked inside bottom-right HUD bar when space allows!
+        if is_modern and lay.dynamic and game.show_minimap then
             self.minimap_timer = self.minimap_timer - 1
             if self.minimap_timer <= 0 then
                 self:update_minimap(game)
                 self.minimap_timer = 15
             end
-            local mmx = lay.vw - 132
-            local mmy = hby - 68
-            self.minimap_rect = { x = mmx, y = mmy, w = 128, h = 64 }
-            -- Crisp retro bezel
-            self:draw_rect(mmx - 2, mmy - 2, 132, 68, M.C.FRAME)
-            set_pal_color(M.C.GRAY_LIGHT)
-            love.graphics.rectangle("line", mmx - 1.5, mmy - 1.5, 131, 67)
-            love.graphics.setColor(1, 1, 1, 1)
-            love.graphics.draw(self.minimap_img, mmx, mmy)
-            -- White camera viewport box on minimap
-            local vx1 = mmx + math.floor(ox / 2)
-            local vy1 = mmy + math.floor(oy / 2)
-            local vw1 = math.max(4, math.floor(tw / 2))
-            local vh1 = math.max(4, math.floor(th / 2))
-            set_pal_color(M.C.WHITE)
-            love.graphics.rectangle("line", vx1 + 0.5, vy1 + 0.5, vw1, vh1)
-            love.graphics.setColor(1, 1, 1, 1)
+            local right_space = lay.vw - (hx + 320)
+            local mmx, mmy, mmw, mmh
+            if right_space >= 88 then
+                -- Docked seamlessly inside the 46px bottom HUD bar (84x42 = exact 2:1 map ratio)
+                mmw, mmh = 84, 42
+                mmx = lay.vw - mmw - 4
+                mmy = hby + 2
+            elseif lay.vw >= 380 and (hby - 10) >= 80 then
+                -- Fallback floating minimap on narrow windows
+                mmw, mmh = 128, 64
+                mmx = lay.vw - 132
+                mmy = hby - 68
+            end
+            if mmx then
+                self.minimap_rect = { x = mmx, y = mmy, w = mmw, h = mmh }
+                -- Recessed retro bezel
+                self:draw_rect(mmx - 1, mmy - 1, mmw + 2, mmh + 2, M.C.BLACK)
+                set_pal_color(M.C.GRAY_DARK)
+                love.graphics.rectangle("line", mmx - 1.5, mmy - 1.5, mmw + 3, mmh + 3)
+                love.graphics.setColor(1, 1, 1, 1)
+                love.graphics.draw(self.minimap_img, mmx, mmy, 0, mmw / 128, mmh / 64)
+                -- White camera viewport box on minimap
+                local sx_m = mmw / 256
+                local sy_m = mmh / 128
+                local vx1 = mmx + math.floor(ox * sx_m)
+                local vy1 = mmy + math.floor(oy * sy_m)
+                local vw1 = math.max(3, math.floor(tw * sx_m))
+                local vh1 = math.max(3, math.floor(th * sy_m))
+                set_pal_color(M.C.WHITE)
+                love.graphics.rectangle("line", vx1 + 0.5, vy1 + 0.5, vw1, vh1)
+                love.graphics.setColor(1, 1, 1, 1)
+            else
+                self.minimap_rect = nil
+            end
         else
             self.minimap_rect = nil
+        end
+
+        -- Left-side docked quick-action panel (balances the docked minimap on widescreen!)
+        if is_modern and lay.dynamic and hx >= 88 then
+            local qx, qy = 4, hby + 2
+            self:draw_rect(qx, qy, 82, 42, M.C.BLACK)
+            set_pal_color(M.C.GRAY_DARK)
+            love.graphics.rectangle("line", qx - 0.5, qy - 0.5, 83, 43)
+            self:draw_text(string.format("U:%02d B:%02d", game.unit_count_plunits, game.unit_count_plbldg), qx + 4, qy + 3, M.C.WHITE, M.C.BLACK)
+
+            local btns = {
+                { label = "UNIT", key = "tab",      x = qx + 2,  y = qy + 13, w = 38, h = 12 },
+                { label = "BLDG", key = "pagedown", x = qx + 42, y = qy + 13, w = 38, h = 12 },
+                { label = "CTR ", key = "c",        x = qx + 2,  y = qy + 27, w = 38, h = 12 },
+                { label = "MENU", key = "escape",   x = qx + 42, y = qy + 27, w = 38, h = 12 },
+            }
+            self.quick_btns = btns
+            for i, b in ipairs(btns) do
+                local hov = (game.hover_quick_btn == i)
+                self:draw_rect(b.x, b.y, b.w, b.h, hov and M.C.NORM_BRIGHT or M.C.NORM)
+                set_pal_color(M.C.GRAY_LIGHT)
+                love.graphics.rectangle("line", b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1)
+                self:draw_text(b.label, b.x + 3, b.y + 4, M.C.WHITE, nil)
+            end
+        else
+            self.quick_btns = nil
         end
     end
 
     -- Info message window (bottom-left of 320px HUD block)
+    -- Shows live build cost preview on command hover; otherwise shows message log!
     self:draw_rect(hx, by_off + 176, 114, 24, M.C.BLACK)
-    for i = 1, 3 do
-        local msg = game.info_msgs[i] or ""
-        if #msg > 0 then
-            self:draw_text(msg:sub(1, 14), hx, by_off + 176 + (i - 1) * 6, M.C.WHITE, M.C.BLACK)
+    local cost_preview = game:get_hovered_cost_preview()
+    if cost_preview then
+        self:draw_text("COST TO BUILD:", hx, by_off + 176, M.C.YELLOW, M.C.BLACK)
+        local c_min = (game.qty_minerals >= cost_preview.min) and M.C.WHITE or M.C.ALT_BRIGHT
+        local c_gas = (game.qty_gas >= cost_preview.gas) and M.C.WHITE or M.C.ALT_BRIGHT
+        local c_nrg = (game.qty_energy >= cost_preview.nrg) and M.C.WHITE or M.C.ALT_BRIGHT
+        self:draw_text(string.format("MIN:%03d GAS:%02d", cost_preview.min, cost_preview.gas), hx, by_off + 182, c_min, M.C.BLACK)
+        self:draw_text(string.format("ENERGY:%03d    ", cost_preview.nrg), hx, by_off + 188, (c_gas == M.C.ALT_BRIGHT or c_nrg == M.C.ALT_BRIGHT) and M.C.ALT_BRIGHT or M.C.WHITE, M.C.BLACK)
+    else
+        for i = 1, 3 do
+            local msg = game.info_msgs[i] or ""
+            if #msg > 0 then
+                self:draw_text(msg:sub(1, 14), hx, by_off + 176 + (i - 1) * 6, M.C.WHITE, M.C.BLACK)
+            end
         end
     end
 

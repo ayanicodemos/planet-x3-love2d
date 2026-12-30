@@ -5,7 +5,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Planet X3 rodando no Linux com LÖVE2D" width="760">
+  <img src="docs/screenshot.png" alt="Tela inicial do Planet X3 no Linux com LÖVE2D" width="460">
+  <img src="docs/gameplay.png" alt="Gameplay widescreen do Planet X3 no Linux com LÖVE2D" width="460">
 </p>
 
 Sempre quis jogar **Planet X3** (o clássico RTS de MS-DOS do *The 8-Bit Guy*) numa janela normal no Linux, Windows ou macOS sem ter que ficar brigando com configuração de DOSBox? Foi exatamente pra isso que esse port nasceu.

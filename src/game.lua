@@ -81,6 +81,10 @@ function M.new(renderer, audio)
     self.hover_cx = nil
     self.hover_cy = nil
     self.hover_cmd_row = nil
+    self.hover_quick_btn = nil
+    self.alert_cooldown = 0
+    self.last_alert_x = nil
+    self.last_alert_y = nil
     self.panning = false
     self.pan_accum_x = 0
     self.pan_accum_y = 0
@@ -658,9 +662,12 @@ function M:background_tick()
         end
     end
 
-    -- Unit highlight blink
+    -- Unit highlight blink & off-screen attack alert cooldown
     if self.hilite_mode > 0 then
         self.hilite_mode = self.hilite_mode - 1
+    end
+    if self.alert_cooldown > 0 then
+        self.alert_cooldown = self.alert_cooldown - 1
     end
 
     if self.end_game_detected then
@@ -1170,6 +1177,21 @@ end
 
 function M:damage_unit(u, dmg)
     if self.unit_type[u] == 0 then return end
+    -- Off-screen attack alert for player units/buildings
+    if u < 64 and self.alert_cooldown <= 0 then
+        local ux, uy = self.unit_x[u], self.unit_y[u]
+        local tw = self.view_tiles_w or 19
+        local th = self.view_tiles_h or 9
+        local offscreen = (ux < self.map_offs_x or ux >= self.map_offs_x + tw
+                        or uy < self.map_offs_y or uy >= self.map_offs_y + th)
+        if offscreen then
+            self.last_alert_x, self.last_alert_y = ux, uy
+            self:write_message("UNDER ATTACK! ")
+            self:write_message(string.format("X=%03d Y=%03d   ", ux, uy))
+            self.audio:play_sfx(19)
+            self.alert_cooldown = 90 -- ~5 seconds
+        end
+    end
     if self.unit_health[u] <= dmg then
         self:kill_unit(u)
     else
@@ -1562,29 +1584,38 @@ function M:get_credits_lines()
     }
 end
 
---- Returns command window rows as { label, bg_color, clickable_key_or_nil }.
+--- Returns command window rows as { label, bg_color, clickable_key_or_nil, cost_id_or_nil }.
 function M:get_visible_command_entries()
     local C = renderer_mod.C
     if self.build_menu_page == 1 then
         return {
-            { "E-SMELTER",    C.BLACK, "e" },
-            { "F-FACTORY",    C.BLACK, "f" },
-            { "P-PWRSTATION", C.BLACK, "p" },
-            { "S-SOLAR PANL", C.BLACK, "s" },
-            { "G-GAS REFINE", C.BLACK, "g" },
-            { "ENT FOR MORE", C.NORM,  "return" },
+            { "E-SMELTER",    C.BLACK, "e",      7 },
+            { "F-FACTORY",    C.BLACK, "f",      5 },
+            { "P-PWRSTATION", C.BLACK, "p",      1 },
+            { "S-SOLAR PANL", C.BLACK, "s",      2 },
+            { "G-GAS REFINE", C.BLACK, "g",      3 },
+            { "ENT FOR MORE", C.NORM,  "return", nil },
         }
     elseif self.build_menu_page == 2 then
         return {
-            { "R-RADAR STAT", C.BLACK, "r" },
-            { "M-MIS. SILO",  C.BLACK, "m" },
-            { "H-HEADQUARTR", C.BLACK, "h" },
-            { " ",            C.BLACK, nil },
-            { "ESC-ABORT",    C.ALT,   "escape" },
-            { "ENT FOR MORE", C.NORM,  "return" },
+            { "R-RADAR STAT", C.BLACK, "r",      4 },
+            { "M-MIS. SILO",  C.BLACK, "m",      6 },
+            { "H-HEADQUARTR", C.BLACK, "h",      0 },
+            { " ",            C.BLACK, nil,      nil },
+            { "ESC-ABORT",    C.ALT,   "escape", nil },
+            { "ENT FOR MORE", C.NORM,  "return", nil },
         }
     end
     return self:get_command_lines()
+end
+
+function M:get_hovered_cost_preview()
+    if self.control_mode ~= "modern" or not self.hover_cmd_row then return nil end
+    local entries = self:get_visible_command_entries()
+    local e = entries[self.hover_cmd_row]
+    if not e or e[4] == nil then return nil end
+    local cid = e[4]
+    return { min = COST_MIN[cid] or 0, gas = COST_GAS[cid] or 0, nrg = COST_NRG[cid] or 0 }
 end
 
 function M:get_command_lines()
@@ -1614,59 +1645,59 @@ function M:get_command_lines()
 
     if ut == 1 then -- Builder
         return {
-            { "B-BUILD", C.BLACK, "b" },
-            { "Z-BULLDOZE", C.BLACK, "z" },
-            { "P-PICKUP", C.BLACK, "p" },
-            { "D-DROP OFF", C.BLACK, "d" },
-            { "W-WALL", C.BLACK, "w" },
-            { "V-BRIDGE", C.BLACK, "v" },
+            { "B-BUILD", C.BLACK, "b", nil },
+            { "Z-BULLDOZE", C.BLACK, "z", nil },
+            { "P-PICKUP", C.BLACK, "p", nil },
+            { "D-DROP OFF", C.BLACK, "d", nil },
+            { "W-WALL", C.BLACK, "w", 11 },
+            { "V-BRIDGE", C.BLACK, "v", 12 },
         }
     elseif ut == 2 then -- Tank
         return {
-            { "SPACE-AUTO", C.BLACK, "space" },
-            { "  ATTACK", C.BLACK, "space" },
-            { "M-MANUAL", C.BLACK, "m" },
-            { "  ATTACK", C.BLACK, "m" },
-            { "D-SELF", C.BLACK, "d" },
-            { "  DESTRUCT", C.BLACK, "d" },
+            { "SPACE-AUTO", C.BLACK, "space", nil },
+            { "  ATTACK", C.BLACK, "space", nil },
+            { "M-MANUAL", C.BLACK, "m", nil },
+            { "  ATTACK", C.BLACK, "m", nil },
+            { "D-SELF", C.BLACK, "d", nil },
+            { "  DESTRUCT", C.BLACK, "d", nil },
         }
     elseif ut == 3 then -- Heavy Tank
         return {
-            { "SPACE-ATTACK", C.BLACK, "space" },
-            { "S-SENTRY", C.BLACK, "s" },
-            { "  MODE", C.BLACK, "s" },
+            { "SPACE-ATTACK", C.BLACK, "space", nil },
+            { "S-SENTRY", C.BLACK, "s", nil },
+            { "  MODE", C.BLACK, "s", nil },
         }
     elseif ut == 4 then -- Frigate
-        return { { "SPACE-ATTACK", C.BLACK, "space" } }
+        return { { "SPACE-ATTACK", C.BLACK, "space", nil } }
     elseif ut == 9 then -- Scout
-        return { { "M-MANUAL", C.BLACK, "m" }, { "  ATTACK", C.BLACK, "m" } }
+        return { { "M-MANUAL", C.BLACK, "m", nil }, { "  ATTACK", C.BLACK, "m", nil } }
     elseif ut == 20 then -- HQ
-        return { { "I-INFANTRY", C.BLACK, "i" } }
+        return { { "I-INFANTRY", C.BLACK, "i", 12 } }
     elseif ut == 21 then -- Radar
         return {
-            { "SCAN TYPE", C.NORM, nil },
-            { "M-METALLIC", C.BLACK, "m" },
-            { "H-HYDROSCAN", C.BLACK, "h" },
-            { "T-THERMAL", C.BLACK, "t" },
-            { "O-OSCILLATE", C.BLACK, "o" },
+            { "SCAN TYPE", C.NORM, nil, nil },
+            { "M-METALLIC", C.BLACK, "m", 15 },
+            { "H-HYDROSCAN", C.BLACK, "h", 15 },
+            { "T-THERMAL", C.BLACK, "t", 15 },
+            { "O-OSCILLATE", C.BLACK, "o", 15 },
         }
     elseif ut == 25 then -- Factory
         local wx = self:find_delivery_location(su, true)
         return {
-            { "BUILD UNIT", C.NORM, nil },
-            { "B-BUILDER", C.BLACK, "b" },
-            { "T-TANK", C.BLACK, "t" },
-            { "H-HEAVY TANK", C.BLACK, "h" },
-            { wx and "F-FRIGATE" or " ", C.BLACK, wx and "f" or nil },
-            { "S-SCOUT CAR", C.BLACK, "s" },
+            { "BUILD UNIT", C.NORM, nil, nil },
+            { "B-BUILDER", C.BLACK, "b", 8 },
+            { "T-TANK", C.BLACK, "t", 9 },
+            { "H-HEAVY TANK", C.BLACK, "h", 10 },
+            { wx and "F-FRIGATE" or " ", C.BLACK, wx and "f" or nil, wx and 14 or nil },
+            { "S-SCOUT CAR", C.BLACK, "s", 8 },
         }
     elseif ut == 26 then -- Missile Silo
         local armed = (self.unit_gen_a[su] ~= 0)
         return {
-            { armed and "L-LAUNCH" or "B-BUILD", C.BLACK, armed and "l" or "b" },
-            { "X/Y+SHIFT", C.BLACK, nil },
-            { "OR R-CLICK", C.BLACK, nil },
-            { "SET TARGET", C.BLACK, nil },
+            { armed and "L-LAUNCH" or "B-BUILD", C.BLACK, armed and "l" or "b", armed and nil or 13 },
+            { "X/Y+SHIFT", C.BLACK, nil, nil },
+            { "OR R-CLICK", C.BLACK, nil, nil },
+            { "SET TARGET", C.BLACK, nil, nil },
         }
     end
     return {}
@@ -2314,13 +2345,24 @@ function M:mousemoved(vx, vy, dx, dy)
     local hx = lay.hud_x
     local by_off = lay.hud_bot_y - 154
 
-    -- Minimap drag camera jump
+    -- Minimap drag camera jump (works with both docked 84x42 and floating 128x64 minimap)
     if self.minimap_dragging and self.renderer.minimap_rect then
         local mm = self.renderer.minimap_rect
-        local mx = math.max(0, math.min(127, vx - mm.x)) * 2
-        local my = math.max(0, math.min(63, vy - mm.y)) * 2
+        local mx = math.max(0, math.min(255, math.floor((vx - mm.x) * (256 / mm.w))))
+        local my = math.max(0, math.min(127, math.floor((vy - mm.y) * (128 / mm.h))))
         self:center_camera_on(mx, my)
         return
+    end
+
+    -- Left quick-panel button hover
+    self.hover_quick_btn = nil
+    if self.renderer.quick_btns then
+        for i, b in ipairs(self.renderer.quick_btns) do
+            if vx >= b.x and vx < b.x + b.w and vy >= b.y and vy < b.y + b.h then
+                self.hover_quick_btn = i
+                break
+            end
+        end
     end
 
     -- Box-select drag update
@@ -2495,15 +2537,27 @@ function M:mousepressed(vx, vy, button)
         end
     end
 
-    -- Click on live minimap (jump camera immediately!)
+    -- Click on left quick-action panel buttons (UNIT / BLDG / CTR / MENU)
+    if button == 1 and self.renderer.quick_btns then
+        for _, b in ipairs(self.renderer.quick_btns) do
+            if vx >= b.x and vx < b.x + b.w and vy >= b.y and vy < b.y + b.h then
+                self:keypressed(b.key)
+                return
+            end
+        end
+    end
+
+    -- Click on live minimap (Left: jump camera; Right: move/attack order across map!)
     if self.renderer.minimap_rect then
         local mm = self.renderer.minimap_rect
         if vx >= mm.x - 2 and vx <= mm.x + mm.w + 2 and vy >= mm.y - 2 and vy <= mm.y + mm.h + 2 then
+            local mx = math.max(0, math.min(255, math.floor((vx - mm.x) * (256 / mm.w))))
+            local my = math.max(0, math.min(127, math.floor((vy - mm.y) * (128 / mm.h))))
             if button == 1 then
                 self.minimap_dragging = true
-                local mx = math.max(0, math.min(127, vx - mm.x)) * 2
-                local my = math.max(0, math.min(63, vy - mm.y)) * 2
                 self:center_camera_on(mx, my)
+            elseif button == 2 then
+                self:issue_right_click_order(mx, my)
             end
             return
         end
@@ -2551,70 +2605,64 @@ function M:mousepressed(vx, vy, button)
             self.box_drag.y2 = vy
         end
     elseif button == 2 then
-        -- Collect squad units (either box-selected group or single selected_unit)
-        local squad = {}
-        if self.selected_group then
-            for u, _ in pairs(self.selected_group) do
-                if self.unit_type[u] ~= 0 then squad[#squad + 1] = u end
-            end
-            table.sort(squad)
+        self:issue_right_click_order(tx, ty)
+    end
+end
+
+function M:issue_right_click_order(tx, ty)
+    -- Collect squad units (either box-selected group or single selected_unit)
+    local squad = {}
+    if self.selected_group then
+        for u, _ in pairs(self.selected_group) do
+            if self.unit_type[u] ~= 0 then squad[#squad + 1] = u end
         end
-        if #squad == 0 then
-            squad[1] = self.selected_unit
-        end
+        table.sort(squad)
+    end
+    if #squad == 0 then
+        squad[1] = self.selected_unit
+    end
 
-        local su = squad[1]
-        local ut = self.unit_type[su]
-        local ai = self.unit_ai[su]
+    local su = squad[1]
+    local ut = self.unit_type[su]
+    local ai = self.unit_ai[su]
 
-        -- Missile Silo: right-click sets target coordinates directly!
-        if #squad == 1 and ut == 26 and ai == 0 then
-            self.unit_dest_x[su] = tx
-            self.unit_dest_y[su] = ty
-            self:add_ping(tx, ty, "attack")
-            self.audio:play_sfx(18)
-            return
-        end
+    -- Missile Silo: right-click sets target coordinates directly!
+    if #squad == 1 and ut == 26 and ai == 0 then
+        self.unit_dest_x[su] = tx
+        self.unit_dest_y[su] = ty
+        self:add_ping(tx, ty, "attack")
+        self.audio:play_sfx(18)
+        return
+    end
 
-        -- Check if right-clicking an enemy unit/building
-        local ax, ay = self:adjust_co_for_building(tx, ty)
-        local target = self:find_unit_at(ax, ay)
-        local is_enemy = (target and target >= 64 and target <= 195)
+    -- Check if right-clicking an enemy unit/building
+    local ax, ay = self:adjust_co_for_building(tx, ty)
+    local target = self:find_unit_at(ax, ay)
+    local is_enemy = (target and target >= 64 and target <= 195)
 
-        local spread = {
-            {0,0}, {1,0}, {-1,0}, {0,1}, {0,-1},
-            {1,1}, {-1,1}, {1,-1}, {-1,-1},
-            {2,0}, {-2,0}, {0,2}, {0,-2},
-        }
-        local ordered_any = false
-        local fired_any = false
+    local spread = {
+        {0,0}, {1,0}, {-1,0}, {0,1}, {0,-1},
+        {1,1}, {-1,1}, {1,-1}, {-1,-1},
+        {2,0}, {-2,0}, {0,2}, {0,-2},
+    }
+    local ordered_any = false
+    local fired_any = false
 
-        for idx, u in ipairs(squad) do
-            local u_t = self.unit_type[u]
-            local u_ai = self.unit_ai[u]
-            if u <= 19 and u_t ~= 0 and (u_ai == 0 or u_ai == 43 or u_ai == 5 or u_ai == 38) then
-                if is_enemy and (u_t == 2 or u_t == 3 or u_t == 4 or u_t == 9) then
-                    local ux, uy = self.unit_x[u], self.unit_y[u]
-                    if math.abs(tx - ux) <= 5 and math.abs(ty - uy) <= 4 then
-                        if self.unit_gen_c[u] == 0 or u_ai ~= 38 then
-                            self.last_attack_x, self.last_attack_y = tx, ty
-                            local is_heavy = (u_t == 3)
-                            self:spawn_projectile(ux, uy, tx, ty, target, is_heavy and 50 or 25, is_heavy and 0xB6 or 0xB7)
-                            self.unit_gen_c[u] = 1
-                            self.unit_timer[u] = 8
-                            self.unit_ai[u] = 38
-                            fired_any = true
-                        end
-                    elseif u_ai == 0 or u_ai == 43 or u_ai == 5 then
-                        -- Out of range: march closer to enemy!
-                        local off = spread[((idx - 1) % #spread) + 1]
-                        self.unit_dest_x[u] = math.max(0, math.min(255, tx + off[1]))
-                        self.unit_dest_y[u] = math.max(0, math.min(127, ty + off[2]))
-                        self.unit_gen_a[u] = (u_t == 8) and 43 or 0
-                        self.unit_ai[u] = 5
-                        self.unit_paths[u] = nil
-                        self.unit_timer[u] = 2
-                        ordered_any = true
+    for idx, u in ipairs(squad) do
+        local u_t = self.unit_type[u]
+        local u_ai = self.unit_ai[u]
+        if u <= 19 and u_t ~= 0 and (u_ai == 0 or u_ai == 43 or u_ai == 5 or u_ai == 38) then
+            if is_enemy and (u_t == 2 or u_t == 3 or u_t == 4 or u_t == 9) then
+                local ux, uy = self.unit_x[u], self.unit_y[u]
+                if math.abs(tx - ux) <= 5 and math.abs(ty - uy) <= 4 then
+                    if self.unit_gen_c[u] == 0 or u_ai ~= 38 then
+                        self.last_attack_x, self.last_attack_y = tx, ty
+                        local is_heavy = (u_t == 3)
+                        self:spawn_projectile(ux, uy, tx, ty, target, is_heavy and 50 or 25, is_heavy and 0xB6 or 0xB7)
+                        self.unit_gen_c[u] = 1
+                        self.unit_timer[u] = 8
+                        self.unit_ai[u] = 38
+                        fired_any = true
                     end
                 elseif u_ai == 0 or u_ai == 43 or u_ai == 5 then
                     local off = spread[((idx - 1) % #spread) + 1]
@@ -2626,15 +2674,24 @@ function M:mousepressed(vx, vy, button)
                     self.unit_timer[u] = 2
                     ordered_any = true
                 end
+            elseif u_ai == 0 or u_ai == 43 or u_ai == 5 then
+                local off = spread[((idx - 1) % #spread) + 1]
+                self.unit_dest_x[u] = math.max(0, math.min(255, tx + off[1]))
+                self.unit_dest_y[u] = math.max(0, math.min(127, ty + off[2]))
+                self.unit_gen_a[u] = (u_t == 8) and 43 or 0
+                self.unit_ai[u] = 5
+                self.unit_paths[u] = nil
+                self.unit_timer[u] = 2
+                ordered_any = true
             end
         end
+    end
 
-        if fired_any then
-            self:add_ping(tx, ty, "attack")
-        elseif ordered_any then
-            self:add_ping(tx, ty, is_enemy and "attack" or "move")
-            self.audio:play_sfx(18)
-        end
+    if fired_any then
+        self:add_ping(tx, ty, "attack")
+    elseif ordered_any then
+        self:add_ping(tx, ty, is_enemy and "attack" or "move")
+        self.audio:play_sfx(18)
     end
 end
 

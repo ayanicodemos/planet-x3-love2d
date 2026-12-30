@@ -5,7 +5,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="LinuxのLÖVE2Dで動くPlanet X3" width="760">
+  <img src="docs/screenshot.png" alt="LinuxのLÖVE2Dで動くPlanet X3 タイトル画面" width="460">
+  <img src="docs/gameplay.png" alt="LinuxのLÖVE2Dで動くPlanet X3 ワイド画面プレイ" width="460">
 </p>
 
 *The 8-Bit Guy* こと David Murray 氏のレトロな MS-DOS 向け RTS **Planet X3** を、DOSBox の設定に悩まされずに Linux・Windows・macOS の普通のウィンドウで遊びたくて作った移植版です。

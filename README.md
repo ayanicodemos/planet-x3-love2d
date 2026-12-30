@@ -5,7 +5,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Planet X3 running on Linux with LÖVE2D" width="760">
+  <img src="docs/screenshot.png" alt="Planet X3 title screen on Linux with LÖVE2D" width="460">
+  <img src="docs/gameplay.png" alt="Planet X3 widescreen gameplay on Linux with LÖVE2D" width="460">
 </p>
 
 Ever wanted to play **Planet X3** (David Murray's awesome MS-DOS RTS) in a normal window on Linux, Windows, or macOS without messing around with DOSBox configs? That's basically why this exists.

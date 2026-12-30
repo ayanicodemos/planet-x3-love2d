@@ -98,6 +98,11 @@ function M.new(renderer, audio)
     self.pings = {}
     self.unit_paths = {}
     self.rally_points = {}
+    self.build_queue = {}
+    self.fog_of_war = false
+    self.fog_map = {}
+    self.fog_timer = 0
+    self.game_speed = 1.0
 
     -- Load persisted user preferences
     local cfg = settings.load()
@@ -105,6 +110,8 @@ function M.new(renderer, audio)
     self.dynamic_view = cfg.dynamic_view
     self.edge_scroll  = cfg.edge_scroll
     self.show_minimap = cfg.minimap
+    self.fog_of_war   = cfg.fog_of_war or false
+    self.game_speed   = cfg.game_speed or 1.0
     self.renderer.zoom = cfg.zoom
     self.renderer.scanlines = cfg.scanlines
     if cfg.color_mode and cfg.color_mode ~= "vga" then
@@ -184,7 +191,86 @@ function M:save_settings()
         edge_scroll  = self.edge_scroll,
         scanlines    = self.renderer.scanlines,
         minimap      = self.show_minimap,
+        fog_of_war   = self.fog_of_war,
+        game_speed   = self.game_speed,
     })
+end
+
+function M:cycle_game_speed()
+    if self.game_speed < 1.25 then self.game_speed = 1.5
+    elseif self.game_speed < 1.75 then self.game_speed = 2.0
+    else self.game_speed = 1.0 end
+    self:save_settings()
+end
+
+-- Sight radius per player unit/building type (for Fog of War)
+local SIGHT_RADIUS = {
+    [1]=6, [2]=6, [3]=6, [4]=7, [8]=6, [9]=10, [10]=12,
+    [20]=8, [21]=12, [22]=6, [23]=5, [24]=6, [25]=7, [26]=7, [27]=6, [32]=7,
+}
+
+function M:reset_fog_of_war()
+    self.fog_map = {}
+    for i = 0, 32767 do self.fog_map[i] = 0 end
+    self:update_fog_of_war()
+end
+
+function M:update_fog_of_war()
+    if not self.fog_of_war then return end
+    local fm = self.fog_map
+    -- Demote previously visible (2) to explored (1)
+    for i = 0, 32767 do
+        if fm[i] == 2 then fm[i] = 1 end
+    end
+    -- Reveal circles around all active player units & buildings (0..63)
+    for u = 0, 63 do
+        local ut = self.unit_type[u]
+        if ut ~= 0 then
+            local cx, cy = self.unit_x[u], self.unit_y[u]
+            local r = SIGHT_RADIUS[ut] or 6
+            local r2 = r * r
+            local y1 = math.max(0, cy - r)
+            local y2 = math.min(127, cy + r)
+            local x1 = math.max(0, cx - r)
+            local x2 = math.min(255, cx + r)
+            for y = y1, y2 do
+                local dy2 = (y - cy) * (y - cy)
+                local row = y * 256
+                for x = x1, x2 do
+                    local dx = x - cx
+                    if dx * dx + dy2 <= r2 then
+                        fm[row + x] = 2
+                    end
+                end
+            end
+        end
+    end
+end
+
+function M:queue_production(bldg, prod_ai, cost_id)
+    local cur_ai = self.unit_ai[bldg]
+    local is_hq = (self.unit_type[bldg] == 20)
+    local is_idle = is_hq and (cur_ai == 4) or (cur_ai == 0)
+
+    local q = self.build_queue[bldg]
+    if not is_idle and q and #q >= 5 then
+        self:write_message("QUEUE IS FULL!")
+        self.audio:play_sfx(0)
+        return
+    end
+
+    if not self:check_resources(cost_id) then return end
+
+    if is_idle then
+        self.unit_working[bldg] = 1
+        self.unit_ai[bldg] = prod_ai
+        self.unit_timer[bldg] = 25
+        self.audio:play_sfx(14)
+    else
+        if not q then q = {}; self.build_queue[bldg] = q end
+        q[#q + 1] = { ai = prod_ai, cost = cost_id }
+        self.audio:play_sfx(18)
+    end
 end
 
 function M:toggle_control_mode()
@@ -350,7 +436,10 @@ function M:start_new_game()
     self.end_game_detected = false
     self.info_msgs = { "", "", "" }
 
+    self.rally_points = {}
+    self.build_queue = {}
     self:scan_map_for_initial_units()
+    self:reset_fog_of_war()
     self.state = "playing"
     self.renderer:compute_layout(self)
     self:find_map_offset()
@@ -479,10 +568,13 @@ function M:can_unit_enter(u, nx, ny)
     if nx < 0 or nx > 255 or ny < 0 or ny > 127 then return false end
     local t = self:map_get(nx, ny)
     local ut = self.unit_type[u]
+    local attr = self.tiledata.attrib[t] or 0
+    if ut == 10 then -- Fighter Jet flies over all terrain (only avoids colliding with other units/buildings)
+        return band(attr, 0x20) == 0
+    end
     if ut == 4 then -- Frigate swims on water!
         return WATER_TILES[t] == true
     end
-    local attr = self.tiledata.attrib[t] or 0
     return band(attr, 0x01) ~= 0
 end
 
@@ -616,7 +708,7 @@ function M:update(dt)
         end
     end
 
-    self.tick_accum = self.tick_accum + dt
+    self.tick_accum = self.tick_accum + dt * (self.game_speed or 1.0)
     while self.tick_accum >= self.tick_interval do
         self.tick_accum = self.tick_accum - self.tick_interval
         self:background_tick()
@@ -650,6 +742,15 @@ function M:background_tick()
             self.info_msgs[3] = ""
             self.info_timer1 = 8
             self.info_timer2 = self.info_timer2 + 1
+        end
+    end
+
+    -- Periodic Fog of War refresh (~3x/sec)
+    if self.fog_of_war then
+        self.fog_timer = self.fog_timer - 1
+        if self.fog_timer <= 0 then
+            self:update_fog_of_war()
+            self.fog_timer = 6
         end
     end
 
@@ -741,7 +842,7 @@ function M:run_unit_ai(u, ai)
         self.unit_timer[u] = 255
 
     elseif ai == 5 or ai == 13 then -- Traveller with bounded A* pathfinding (5=exact, 13=adjacent)
-        self.unit_timer[u] = (self.unit_type[u] == 9) and 3 or 6
+        self.unit_timer[u] = (self.unit_type[u] == 10) and 2 or ((self.unit_type[u] == 9) and 3 or 6)
         local ux, uy = self.unit_x[u], self.unit_y[u]
         local dest_x, dest_y = self.unit_dest_x[u], self.unit_dest_y[u]
         local adx, ady = math.abs(dest_x - ux), math.abs(dest_y - uy)
@@ -797,8 +898,8 @@ function M:run_unit_ai(u, ai)
             self.unit_alt_x[u] = 0
         end
 
-    elseif ai == 6 or ai == 7 or ai == 22 or ai == 24 or ai == 41 or ai == 42 then
-        -- Unit production (Factory or HQ)
+    elseif ai == 6 or ai == 7 or ai == 22 or ai == 24 or ai == 40 or ai == 41 or ai == 42 then
+        -- Unit production (Factory or HQ) with automatic Build Queue support!
         self.unit_timer[u] = 25
         self.unit_working[u] = self.unit_working[u] + 1
         if self.unit_working[u] >= 11 then
@@ -815,12 +916,13 @@ function M:run_unit_ai(u, ai)
                 self.audio:play_sfx(0)
             else
                 local spec = {
-                    [6]  = { t=1, tile=0x50, hp=20,  ai=0  }, -- Builder
-                    [7]  = { t=2, tile=0x58, hp=85,  ai=0  }, -- Tank
-                    [22] = { t=3, tile=0x8C, hp=180, ai=0  }, -- Heavy Tank
-                    [24] = { t=4, tile=0x5E, hp=150, ai=0  }, -- Frigate
-                    [41] = { t=9, tile=0x54, hp=20,  ai=0  }, -- Scout
-                    [42] = { t=8, tile=0x52, hp=10,  ai=43 }, -- Soldier
+                    [6]  = { t=1,  tile=0x50, hp=20,  ai=0  }, -- Builder
+                    [7]  = { t=2,  tile=0x58, hp=85,  ai=0  }, -- Tank
+                    [22] = { t=3,  tile=0x8C, hp=180, ai=0  }, -- Heavy Tank
+                    [24] = { t=4,  tile=0x5E, hp=150, ai=0  }, -- Frigate
+                    [40] = { t=10, tile=0x5A, hp=45,  ai=0  }, -- Fighter Jet!
+                    [41] = { t=9,  tile=0x54, hp=20,  ai=0  }, -- Scout
+                    [42] = { t=8,  tile=0x52, hp=10,  ai=43 }, -- Soldier
                 }
                 local sp = spec[ai]
                 self.unit_type[slot] = sp.t
@@ -844,8 +946,18 @@ function M:run_unit_ai(u, ai)
                 end
                 self.audio:play_sfx(13)
             end
-            self.unit_working[u] = 0
-            self.unit_ai[u] = (ai == 42) and 4 or 0
+
+            -- Pop next queued unit if build queue has pending items!
+            local q = self.build_queue[u]
+            if q and #q > 0 then
+                local nxt = table.remove(q, 1)
+                self.unit_working[u] = 1
+                self.unit_ai[u] = nxt.ai
+                self.unit_timer[u] = 25
+            else
+                self.unit_working[u] = 0
+                self.unit_ai[u] = (ai == 42) and 4 or 0
+            end
         end
 
     elseif ai == 8 then -- Smelter searching for minerals
@@ -1070,22 +1182,22 @@ function M:ai_attack_chase(u)
 
     local ux, uy = self.unit_x[u], self.unit_y[u]
     local tx, ty = self.unit_x[target], self.unit_y[target]
-    local rx = (ut == 8) and 4 or 5
-    local ry = 4
+    local rx = (ut == 10) and 6 or ((ut == 8) and 4 or 5)
+    local ry = (ut == 10) and 5 or 4
 
     if math.abs(tx - ux) <= rx and math.abs(ty - uy) <= ry then
         -- In range: fire and wait for weapon cooldown!
-        local dmg = (ut == 3) and 50 or ((ut == 8) and 8 or 25)
-        local ptile = (ut == 3) and 0xB6 or 0xB7
+        local dmg = (ut == 3) and 50 or ((ut == 10) and 30 or ((ut == 8) and 8 or 25))
+        local ptile = (ut == 3 or ut == 10) and 0xB6 or 0xB7
         self.last_attack_x, self.last_attack_y = tx, ty
         self:spawn_projectile(ux, uy, tx, ty, target, dmg, ptile)
-        self.unit_timer[u] = (ut == 8) and 14 or 10
+        self.unit_timer[u] = (ut == 10) and 8 or ((ut == 8) and 14 or 10)
         self.unit_paths[u] = nil
         return
     end
 
     -- Out of range: chase enemy using A*
-    self.unit_timer[u] = (ut == 9) and 3 or 5
+    self.unit_timer[u] = (ut == 10) and 2 or ((ut == 9) and 3 or 5)
     local path = self.unit_paths[u]
     if not path or #path == 0 then
         path = pathfind.find_path(ux, uy, tx, ty, function(nx, ny)
@@ -1791,6 +1903,7 @@ function M:get_active_menu_items()
             "AUDIO:" .. self.audio:get_mode_label() .. "   ",
             "COLOR:" .. self.renderer:get_color_mode_label() .. "  ",
             "CTRL:" .. (self.control_mode == "modern" and "MODERN     " or "CLASSIC    "),
+            "FOG OF WAR:" .. (self.fog_of_war and "ON   " or "OFF  "),
         }
     elseif self.state == "game_menu" then
         return {
@@ -1800,6 +1913,8 @@ function M:get_active_menu_items()
             "  VIEW:" .. (self.dynamic_view and "DYNAMIC  " or "CLASSIC  "),
             "  CTRL:" .. (self.control_mode == "modern" and "MODERN   " or "CLASSIC  "),
             " COLOR:" .. self.renderer:get_color_mode_label() .. " ",
+            "FOG OF WAR-" .. (self.fog_of_war and "ON   " or "OFF  "),
+            string.format("  SPEED:%.1fX     ", self.game_speed),
             "EDGE SCRL-" .. (self.edge_scroll and "ON    " or "OFF   "),
             "CRT LINES-" .. (self.renderer.scanlines and "ON    " or "OFF   "),
             "  AUDIO:" .. self.audio:get_mode_label() .. " ",
@@ -1868,7 +1983,9 @@ function M:get_command_lines()
     if ut == 0 then return {} end
     local ai = self.unit_ai[su]
 
-    if ai ~= 0 and ai ~= 38 and ai ~= 23 and ai ~= 4 then
+    -- Keep Factory & HQ build buttons visible while producing so players can queue units!
+    local is_prod_bldg = (ut == 25 or ut == 20)
+    if ai ~= 0 and ai ~= 38 and ai ~= 23 and ai ~= 4 and not is_prod_bldg then
         if CANABORT[ai] then
             return { { "A-ABORT", C.BLACK, "a" } }
         elseif ai == 8 then
@@ -1912,10 +2029,14 @@ function M:get_command_lines()
         }
     elseif ut == 4 then -- Frigate
         return { { "SPACE-ATTACK", C.BLACK, "space", nil } }
+    elseif ut == 10 then -- Fighter Jet
+        return { { "SPACE-ATTACK", C.BLACK, "space", nil } }
     elseif ut == 9 then -- Scout
         return { { "M-MANUAL", C.BLACK, "m", nil }, { "  ATTACK", C.BLACK, "m", nil } }
     elseif ut == 20 then -- HQ
-        return { { "I-INFANTRY", C.BLACK, "i", 12 } }
+        local rows = { { "I-INFANTRY", C.BLACK, "i", 12 } }
+        if ai == 42 then rows[2] = { "A-ABORT", C.ALT, "a", nil } end
+        return rows
     elseif ut == 21 then -- Radar
         return {
             { "SCAN TYPE", C.NORM, nil, nil },
@@ -1924,14 +2045,15 @@ function M:get_command_lines()
             { "T-THERMAL", C.BLACK, "t", 15 },
             { "O-OSCILLATE", C.BLACK, "o", 15 },
         }
-    elseif ut == 25 then -- Factory
+    elseif ut == 25 then -- Factory (coastal builds Frigate, inland builds Fighter Jet!)
         local wx = self:find_delivery_location(su, true)
+        local hdr = (ai ~= 0) and { "A-ABORT Q", C.ALT, "a", nil } or { "BUILD UNIT", C.NORM, nil, nil }
         return {
-            { "BUILD UNIT", C.NORM, nil, nil },
+            hdr,
             { "B-BUILDER", C.BLACK, "b", 8 },
             { "T-TANK", C.BLACK, "t", 9 },
             { "H-HEAVY TANK", C.BLACK, "h", 10 },
-            { wx and "F-FRIGATE" or " ", C.BLACK, wx and "f" or nil, wx and 14 or nil },
+            { wx and "F-FRIGATE" or "F-FIGHTER", C.BLACK, "f", 14 },
             { "S-SCOUT CAR", C.BLACK, "s", 8 },
         }
     elseif ut == 26 then -- Missile Silo
@@ -2300,7 +2422,7 @@ function M:keypressed(key)
                 else
                     self.unit_gen_c[su] = 1; self.unit_timer[su] = 8; self.unit_ai[su] = 38
                 end
-            elseif ut == 3 or ut == 4 then
+            elseif ut == 3 or ut == 4 or ut == 10 then
                 self:trigger_manual_fire(su)
             end
         end
@@ -2313,7 +2435,18 @@ function M:keypressed(key)
                 self.audio:play_sfx(6)
             end
         elseif CANABORT[ai] then
-            self.unit_ai[su] = (ut == 8) and 43 or 0
+            -- Refund queued items if aborting Factory/HQ production
+            local q = self.build_queue[su]
+            if q then
+                for _, item in ipairs(q) do
+                    local cid = item.cost
+                    self.qty_minerals = math.min(255, self.qty_minerals + (COST_MIN[cid] or 0))
+                    self.qty_gas      = math.min(255, self.qty_gas + (COST_GAS[cid] or 0))
+                    self.qty_energy   = math.min(255, self.qty_energy + (COST_NRG[cid] or 0))
+                end
+                self.build_queue[su] = nil
+            end
+            self.unit_ai[su] = (ut == 8) and 43 or ((ut == 20) and 4 or 0)
             self.unit_working[su] = 0
             self.unit_gen_c[su] = (ai == 14) and 0 or self.unit_gen_c[su]
             self.audio:play_sfx(1)
@@ -2322,9 +2455,8 @@ function M:keypressed(key)
         if ut == 1 and ai == 0 then
             self.build_menu_page = 1
             self.audio:play_sfx(18)
-        elseif ut == 25 and ai == 0 and self:check_resources(8) then
-            self.unit_working[su] = 1; self.unit_ai[su] = 6; self.unit_timer[su] = 25
-            self.audio:play_sfx(14)
+        elseif ut == 25 then
+            self:queue_production(su, 6, 8)
         elseif ut == 26 and ai == 0 and self.unit_gen_a[su] == 0 and self:check_resources(13) then
             self.unit_working[su] = 1; self.unit_ai[su] = 3; self.unit_timer[su] = 45
             self.audio:play_sfx(14)
@@ -2332,21 +2464,19 @@ function M:keypressed(key)
     elseif key == "t" then
         if ut == 21 then
             self:trigger_radar_scan(4, renderer_mod.C.RADAR_THERM, "SHOWING THERMAL SIGNATURES")
-        elseif ut == 25 and ai == 0 and self:check_resources(9) then
-            self.unit_working[su] = 1; self.unit_ai[su] = 7; self.unit_timer[su] = 25
-            self.audio:play_sfx(14)
+        elseif ut == 25 then
+            self:queue_production(su, 7, 9)
         end
     elseif key == "h" then
         if ut == 21 then
             self:trigger_radar_scan(1, renderer_mod.C.RADAR_HYDRO, "SHOWING H20 FORMATION")
-        elseif ut == 25 and ai == 0 and self:check_resources(10) then
-            self.unit_working[su] = 1; self.unit_ai[su] = 22; self.unit_timer[su] = 25
-            self.audio:play_sfx(14)
+        elseif ut == 25 then
+            self:queue_production(su, 22, 10)
         end
     elseif key == "m" then
         if ut == 21 then
             self:trigger_radar_scan(8, renderer_mod.C.RADAR_METAL, "SHOWING METALLIC OBJECTS")
-        elseif (ut == 2 or ut == 9) and ai == 0 then
+        elseif (ut == 2 or ut == 9 or ut == 10) and ai == 0 then
             self:trigger_manual_fire(su)
         end
     elseif key == "o" then
@@ -2354,22 +2484,23 @@ function M:keypressed(key)
             self:trigger_radar_scan(2, renderer_mod.C.RADAR_OSC, "SHOWING CRYSTALINE STRUCTURES")
         end
     elseif key == "f" then
-        if ut == 25 and ai == 0 and self:find_delivery_location(su, true) and self:check_resources(14) then
-            self.unit_working[su] = 1; self.unit_ai[su] = 24; self.unit_timer[su] = 25
-            self.audio:play_sfx(14)
+        if ut == 25 then
+            if self:find_delivery_location(su, true) then
+                self:queue_production(su, 24, 14) -- Coastal Factory -> Frigate
+            else
+                self:queue_production(su, 40, 14) -- Inland Factory -> Fighter Jet!
+            end
         end
     elseif key == "s" then
         if ut == 3 and ai == 0 then
             self.unit_ai[su] = 27; self.unit_working[su] = 1; self.unit_timer[su] = 2
             self.audio:play_sfx(6)
-        elseif ut == 25 and ai == 0 and self:check_resources(8) then
-            self.unit_working[su] = 1; self.unit_ai[su] = 41; self.unit_timer[su] = 25
-            self.audio:play_sfx(14)
+        elseif ut == 25 then
+            self:queue_production(su, 41, 8)
         end
     elseif key == "i" then
-        if ut == 20 and ai == 4 and self:check_resources(12) then
-            self.unit_working[su] = 1; self.unit_ai[su] = 42; self.unit_timer[su] = 25
-            self.audio:play_sfx(14)
+        if ut == 20 then
+            self:queue_production(su, 42, 12)
         end
     elseif key == "d" then
         if ut == 1 and ai == 0 and self.unit_gen_c[su] ~= 0 then
@@ -2486,6 +2617,10 @@ function M:activate_menu_item()
         elseif sel == 8 then
             self:toggle_control_mode()
             self.audio:play_sfx(7)
+        elseif sel == 9 then
+            self.fog_of_war = not self.fog_of_war
+            self:save_settings()
+            self.audio:play_sfx(7)
         end
     elseif self.state == "game_menu" then
         if sel == 1 then
@@ -2517,18 +2652,26 @@ function M:activate_menu_item()
             self:save_settings()
             self.audio:play_sfx(7)
         elseif sel == 7 then
-            self.edge_scroll = not self.edge_scroll
+            self.fog_of_war = not self.fog_of_war
+            if self.fog_of_war then self:reset_fog_of_war() end
             self:save_settings()
             self.audio:play_sfx(7)
         elseif sel == 8 then
-            self.renderer.scanlines = not self.renderer.scanlines
-            self:save_settings()
+            self:cycle_game_speed()
             self.audio:play_sfx(7)
         elseif sel == 9 then
-            self.audio:cycle_mode()
+            self.edge_scroll = not self.edge_scroll
             self:save_settings()
             self.audio:play_sfx(7)
         elseif sel == 10 then
+            self.renderer.scanlines = not self.renderer.scanlines
+            self:save_settings()
+            self.audio:play_sfx(7)
+        elseif sel == 11 then
+            self.audio:cycle_mode()
+            self:save_settings()
+            self.audio:play_sfx(7)
+        elseif sel == 12 then
             if self.audio.music_on then
                 if self.audio.music_vol <= 25 then
                     self.audio:set_music_on(false)
@@ -2541,7 +2684,7 @@ function M:activate_menu_item()
             end
             self:save_settings()
             self.audio:play_sfx(7)
-        elseif sel == 11 then
+        elseif sel == 13 then
             if self.audio.sfx_on then
                 if self.audio.sfx_vol <= 25 then
                     self.audio.sfx_on = false
@@ -2554,7 +2697,7 @@ function M:activate_menu_item()
             end
             self:save_settings()
             self.audio:play_sfx(7)
-        elseif sel == 12 then
+        elseif sel == 14 then
             self.state = "intro"
             self.menu_sel = 1
             self.audio:play_music(0)
@@ -2916,7 +3059,7 @@ function M:issue_right_click_order(tx, ty)
         local u_t = self.unit_type[u]
         local u_ai = self.unit_ai[u]
         if u <= 19 and u_t ~= 0 and (u_ai == 0 or u_ai == 43 or u_ai == 5 or u_ai == 38 or u_ai == 44 or u_ai == 45) then
-            if is_enemy and (u_t == 2 or u_t == 3 or u_t == 4 or u_t == 8 or u_t == 9) then
+            if is_enemy and (u_t == 2 or u_t == 3 or u_t == 4 or u_t == 8 or u_t == 9 or u_t == 10) then
                 -- Continuous Attack-Chase AI: chase enemy & keep firing until destroyed!
                 self.unit_gen_b[u] = target
                 self.unit_ai[u] = 44

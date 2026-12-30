@@ -409,7 +409,7 @@ end
 
 -- Max HP lookup per unit_type for health bars
 local MAX_HP = {
-    [1]=20, [2]=85, [3]=180, [4]=150, [5]=50, [6]=100, [7]=180, [8]=10, [9]=20,
+    [1]=20, [2]=85, [3]=180, [4]=150, [5]=50, [6]=100, [7]=180, [8]=10, [9]=20, [10]=45,
     [20]=200, [21]=100, [22]=150, [23]=75, [24]=125, [25]=175, [26]=220, [27]=145,
     [30]=100, [32]=180, [33]=250, [34]=100, [35]=200, [36]=150, [37]=250, [38]=175, [39]=150,
 }
@@ -418,6 +418,8 @@ function M:update_minimap(game)
     local map = game.map
     local lut = palette.RADAR_LUT
     local pal = palette.ACTIVE
+    local fog_on = game.fog_of_war
+    local fm = game.fog_map
     local c_land   = pal[79]  or {0.09, 0.43, 0.27}
     local c_water  = pal[5]   or {0.0, 0.0, 0.67}
     local c_rock   = pal[8]   or {0.33, 0.33, 0.33}
@@ -428,27 +430,38 @@ function M:update_minimap(game)
     for my = 0, 63 do
         local row = (my * 2) * 256
         for mx = 0, 127 do
-            local t = map[row + mx * 2] or 0
-            local m = lut[t] or 0
-            local col = c_land
-            if band(m, 1) ~= 0 then col = c_water
-            elseif band(m, 4) ~= 0 then col = c_lava
-            elseif band(m, 2) ~= 0 then col = c_rock
+            local key = row + mx * 2
+            local fv = fog_on and (fm[key] or 0) or 2
+            if fv == 0 then
+                self.minimap_data:setPixel(mx, my, 0, 0, 0, 1)
+            else
+                local t = map[key] or 0
+                local m = lut[t] or 0
+                local col = c_land
+                if band(m, 1) ~= 0 then col = c_water
+                elseif band(m, 4) ~= 0 then col = c_lava
+                elseif band(m, 2) ~= 0 then col = c_rock
+                end
+                local dim = (fv == 1) and 0.55 or 1.0
+                self.minimap_data:setPixel(mx, my, col[1] * dim, col[2] * dim, col[3] * dim, 1)
             end
-            self.minimap_data:setPixel(mx, my, col[1], col[2], col[3], 1)
         end
     end
 
-    -- Plot player units/buildings (green) and enemies (red)
+    -- Plot player units/buildings (green) and visible enemies (red)
     for u = 0, 195 do
         if game.unit_type[u] ~= 0 then
-            local mx = math.min(127, math.max(0, math.floor(game.unit_x[u] / 2)))
-            local my = math.min(63, math.max(0, math.floor(game.unit_y[u] / 2)))
-            local col = (u < 64) and c_player or c_enemy
-            self.minimap_data:setPixel(mx, my, col[1], col[2], col[3], 1)
-            if (u >= 20 and u < 64) or u >= 128 then
-                if mx < 127 then self.minimap_data:setPixel(mx + 1, my, col[1], col[2], col[3], 1) end
-                if my < 63  then self.minimap_data:setPixel(mx, my + 1, col[1], col[2], col[3], 1) end
+            local ux, uy = game.unit_x[u], game.unit_y[u]
+            local show = (u < 64) or (not fog_on) or ((fm[uy * 256 + ux] or 0) == 2)
+            if show then
+                local mx = math.min(127, math.max(0, math.floor(ux / 2)))
+                local my = math.min(63, math.max(0, math.floor(uy / 2)))
+                local col = (u < 64) and c_player or c_enemy
+                self.minimap_data:setPixel(mx, my, col[1], col[2], col[3], 1)
+                if (u >= 20 and u < 64) or u >= 128 then
+                    if mx < 127 then self.minimap_data:setPixel(mx + 1, my, col[1], col[2], col[3], 1) end
+                    if my < 63  then self.minimap_data:setPixel(mx, my + 1, col[1], col[2], col[3], 1) end
+                end
             end
         end
     end
@@ -525,9 +538,11 @@ function M:render_gameplay(game)
         love.graphics.draw(self.game_img, self.hud_top_quad, hx, 0)
         love.graphics.draw(self.game_img, self.hud_bot_quad, hx, hby)
 
-        -- Subtle zoom indicator on far right of top bar if space allows
-        if lay.vw >= 390 then
-            self:draw_text(string.format("%dX", self.zoom), lay.vw - 20, 2, M.C.WHITE, M.C.FRAME)
+        -- Subtle zoom & speed indicator on far right of top bar if space allows
+        if lay.vw >= 410 then
+            local spd = (game.game_speed and game.game_speed ~= 1.0) and string.format("%.1fX ", game.game_speed) or ""
+            local tag = spd .. string.format("%dX", self.zoom)
+            self:draw_text(tag, lay.vw - #tag * 8 - 4, 2, M.C.WHITE, M.C.FRAME)
         end
     else
         love.graphics.setColor(1, 1, 1, 1)
@@ -581,6 +596,8 @@ function M:render_gameplay(game)
         local oy = game.map_offs_y
         local map = game.map
         local trans_tbl = palette.TRANSPARENCY
+        local fog_on = game.fog_of_war
+        local fm = game.fog_map
 
         for cy = 0, th - 1 do
             local my = oy + cy
@@ -592,14 +609,29 @@ function M:render_gameplay(game)
                     if mx >= 0 and mx <= 255 then
                         local px = lay.pf_x + cx * 16
                         local key = row + mx
-                        local tile = map[key] or 0
-                        if game.video_trans and trans_tbl[tile] then
-                            local bg_tile = (under_lookup and under_lookup[key]) or 1
-                            if trans_tbl[bg_tile] then bg_tile = 1 end
-                            self:draw_tile(ts, bg_tile, px, py, false)
-                            self:draw_tile(ts, tile, px, py, true)
+                        local fv = fog_on and (fm[key] or 0) or 2
+                        if fv == 0 then
+                            -- Unexplored shroud
+                            self:draw_rect(px, py, 16, 16, M.C.BLACK)
                         else
-                            self:draw_tile(ts, tile, px, py, false)
+                            local tile = map[key] or 0
+                            -- Hide enemy mobile units in explored-but-not-visible fog
+                            if fv == 1 and under_lookup and tile >= 0xA8 and tile <= 0xAF then
+                                tile = under_lookup[key] or 1
+                            end
+                            if game.video_trans and trans_tbl[tile] then
+                                local bg_tile = (under_lookup and under_lookup[key]) or 1
+                                if trans_tbl[bg_tile] then bg_tile = 1 end
+                                self:draw_tile(ts, bg_tile, px, py, false)
+                                self:draw_tile(ts, tile, px, py, true)
+                            else
+                                self:draw_tile(ts, tile, px, py, false)
+                            end
+                            if fv == 1 then
+                                love.graphics.setColor(0, 0, 0, 0.45)
+                                love.graphics.rectangle("fill", px, py, 16, 16)
+                                love.graphics.setColor(1, 1, 1, 1)
+                            end
                         end
                     end
                 end
@@ -610,9 +642,11 @@ function M:render_gameplay(game)
         for i = 196, 211 do
             local ut = game.unit_type[i]
             if ut == 28 or ut == 29 then
-                local cx = game.unit_x[i] - ox
-                local cy = game.unit_y[i] - oy
-                if cx >= 0 and cx < tw and cy >= 0 and cy < th then
+                local mx, my = game.unit_x[i], game.unit_y[i]
+                local vis = (not fog_on) or ((fm[my * 256 + mx] or 0) == 2)
+                local cx = mx - ox
+                local cy = my - oy
+                if vis and cx >= 0 and cx < tw and cy >= 0 and cy < th then
                     local px = lay.pf_x + cx * 16
                     local py = lay.pf_y + cy * 16
                     self:draw_tile(ts, game.unit_tile[i], px, py, true)
@@ -637,22 +671,25 @@ function M:render_gameplay(game)
 
         -- Modern-only overlays: HP bars, squad brackets, click pings, box select, tile hover
         if is_modern then
-            -- Draw HP bars on damaged units/buildings (or selected/hovered unit)
+            -- Draw HP bars & on-map production/construction progress bars
             for i = 0, 195 do
                 local ut = game.unit_type[i]
                 if ut ~= 0 then
-                    local cx = game.unit_x[i] - ox
-                    local cy = game.unit_y[i] - oy
-                    if cx >= 0 and cx < tw and cy >= 0 and cy < th then
+                    local ux_i, uy_i = game.unit_x[i], game.unit_y[i]
+                    local vis = (i < 64) or (not fog_on) or ((fm[uy_i * 256 + ux_i] or 0) == 2)
+                    local cx = ux_i - ox
+                    local cy = uy_i - oy
+                    if vis and cx >= 0 and cx < tw and cy >= 0 and cy < th then
+                        local is_big = (i >= 20 and i < 64) or (i >= 128 and ut ~= 30 and ut ~= 34)
+                        local bw = is_big and 28 or 14
+                        local px = lay.pf_x + cx * 16 + (is_big and 2 or 1)
+                        local py = lay.pf_y + cy * 16 + 1
+
                         local max_hp = MAX_HP[ut] or 100
                         local hp = game.unit_health[i] or max_hp
                         local is_hovered = (game.hover_cx == cx and game.hover_cy == cy)
                         local is_sel = (i == su) or (game.selected_group and game.selected_group[i])
                         if hp < max_hp or is_hovered or is_sel then
-                            local is_big = (i >= 20 and i < 64) or (i >= 128 and ut ~= 30 and ut ~= 34)
-                            local bw = is_big and 28 or 14
-                            local px = lay.pf_x + cx * 16 + (is_big and 2 or 1)
-                            local py = lay.pf_y + cy * 16 + 1
                             local ratio = math.max(0, math.min(1, hp / max_hp))
                             local fill_w = math.max(1, math.floor(bw * ratio))
                             local col = (ratio > 0.6) and 11 or ((ratio > 0.3) and 10 or 9)
@@ -660,6 +697,18 @@ function M:render_gameplay(game)
                             love.graphics.rectangle("fill", px - 1, py - 1, bw + 2, 3)
                             set_pal_color(col)
                             love.graphics.rectangle("fill", px, py, fill_w, 1)
+                        end
+
+                        -- On-map progress bar for working player units/buildings
+                        local wk = game.unit_working[i] or 0
+                        if i < 64 and wk > 0 then
+                            local wy = lay.pf_y + cy * 16 + (is_big and 29 or 13)
+                            local pr = math.max(0, math.min(1, wk / 10))
+                            local pw = math.max(1, math.floor(bw * pr))
+                            set_pal_color(M.C.BLACK)
+                            love.graphics.rectangle("fill", px - 1, wy - 1, bw + 2, 3)
+                            set_pal_color(M.C.NORM_BRIGHT)
+                            love.graphics.rectangle("fill", px, wy, pw, 1)
                         end
                     end
                 end
@@ -896,7 +945,13 @@ function M:render_status_window(game, ts, hx, by_off)
 
     local working = game.unit_working[su] or 0
     if working > 0 then
-        self:draw_text("WORKING", hx + 140, by_off + 188, M.C.WHITE, M.C.NORM)
+        local q = game.build_queue and game.build_queue[su]
+        local qn = q and #q or 0
+        if qn > 0 then
+            self:draw_text(string.format("WORK +%dQ", qn), hx + 136, by_off + 188, M.C.WHITE, M.C.NORM)
+        else
+            self:draw_text("WORKING", hx + 140, by_off + 188, M.C.WHITE, M.C.NORM)
+        end
         local bar = ""
         for i = 0, 9 do
             bar = bar .. (i < working - 1 and "#" or "-")

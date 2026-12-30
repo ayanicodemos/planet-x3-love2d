@@ -23,6 +23,7 @@ It's a port of the open-source 8086 engine ([`px3_ose`](https://github.com/plane
 * **Modern RTS mouse controls + A\* pathfinding:** Left-click selects a unit or **drag a box** to command a whole squad; right-click moves, **chases & auto-attacks enemies**, sends a **Builder to auto-harvest minerals to your Smelter** (waiting patiently when full!), or sets a **Factory/HQ Rally Point**. Press `J` (or click the info box) to jump straight to off-screen attack alerts.
 * **9 retro color modes + CRT scanlines:** Hit `F2` anytime for VGA 256, EGA 16, CGA Composite, CGA CMY/RGY, Hercules Green (instant Matrix mode), Amber CRT, CGA B&W, or Grayscale — plus `F3` for optional CRT scanlines.
 * **5 live sound chip modes & independent volumes:** Switch between **Win95 Sound** (stereo Sound Blaster 16 / OPL3-style), **MSX Sound** (MoonSound / OPL4-style stereo with harmonic shimmer & reverb), **AdLib (OPL2)**, **Tandy (SN76489)**, and **PC Speaker** right in the menus, with separate Music/SFX volume controls and automatic settings persistence.
+* **Fog of War, Fighter Jets & Build Queues:** Optional 3-state **Fog of War** (makes Scouts and Radar shine!), playable **Fighter Jets** from inland Factories (fly over water/mountains!), **unit production queues** on Factories & HQ, on-map progress bars, and **1×/1.5×/2× game speed** (`F4`).
 * **All 14 maps & climates:** Includes Grassy, Snowy, Desert, map mirroring, and the bonus *Six Islands* map.
 * **DOS-compatible saves:** Uses the exact same `SAVEGAME.DAT` format as the original game.
 

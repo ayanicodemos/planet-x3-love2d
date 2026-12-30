@@ -18,6 +18,8 @@ local DEFAULTS = {
     edge_scroll  = true,
     scanlines    = false,
     minimap      = true,
+    fog_of_war   = false,
+    game_speed   = 1.0,
 }
 
 function M.load()

@@ -81,6 +81,11 @@ function love.keypressed(key)
         game:save_settings()
         audio:play_sfx(7)
         return
+    elseif key == "f4" then
+        -- Cycle game simulation speed (1x / 1.5x / 2x)
+        game:cycle_game_speed()
+        audio:play_sfx(7)
+        return
     end
     game:keypressed(key)
 end

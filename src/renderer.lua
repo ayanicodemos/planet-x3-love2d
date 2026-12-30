@@ -111,6 +111,14 @@ function M.new()
     self.radar_img = love.graphics.newImage(self.radar_data)
     self.radar_img:setFilter("nearest", "nearest")
 
+    -- Live minimap (128x64, 2x2 map tiles per pixel)
+    self.minimap_data = love.image.newImageData(128, 64)
+    self.minimap_img = love.graphics.newImage(self.minimap_data)
+    self.minimap_img:setFilter("nearest", "nearest")
+    self.minimap_timer = 0
+    self.minimap_rect = nil
+    self.scanlines = false
+
     -- Dynamic layout state (updated every frame)
     self.layout = {
         vw = 320, vh = 200,
@@ -384,6 +392,67 @@ function M:render(game)
     love.graphics.clear(0, 0, 0, 1)
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.draw(self.canvas, ox, oy, 0, scale, scale)
+
+    -- Optional retro CRT scanlines (F3)
+    if self.scanlines then
+        local dw = lay.vw * scale
+        local dh = lay.vh * scale
+        love.graphics.setColor(0, 0, 0, 0.24)
+        local step = math.max(2, math.floor(scale))
+        for sy = oy, oy + dh - 1, step do
+            love.graphics.rectangle("fill", ox, sy, dw, 1)
+        end
+        love.graphics.setColor(1, 1, 1, 1)
+    end
+end
+
+-- Max HP lookup per unit_type for health bars
+local MAX_HP = {
+    [1]=20, [2]=85, [3]=180, [4]=150, [5]=50, [6]=100, [7]=180, [8]=10, [9]=20,
+    [20]=200, [21]=100, [22]=150, [23]=75, [24]=125, [25]=175, [26]=220, [27]=145,
+    [30]=100, [32]=180, [33]=250, [34]=100, [35]=200, [36]=150, [37]=250, [38]=175, [39]=150,
+}
+
+function M:update_minimap(game)
+    local map = game.map
+    local lut = palette.RADAR_LUT
+    local pal = palette.ACTIVE
+    local c_land   = pal[79]  or {0.09, 0.43, 0.27}
+    local c_water  = pal[5]   or {0.0, 0.0, 0.67}
+    local c_rock   = pal[8]   or {0.33, 0.33, 0.33}
+    local c_lava   = pal[9]   or {1.0, 0.33, 0.33}
+    local c_player = pal[11]  or {0.33, 1.0, 0.33}
+    local c_enemy  = pal[9]   or {1.0, 0.33, 0.33}
+
+    for my = 0, 63 do
+        local row = (my * 2) * 256
+        for mx = 0, 127 do
+            local t = map[row + mx * 2] or 0
+            local m = lut[t] or 0
+            local col = c_land
+            if band(m, 1) ~= 0 then col = c_water
+            elseif band(m, 4) ~= 0 then col = c_lava
+            elseif band(m, 2) ~= 0 then col = c_rock
+            end
+            self.minimap_data:setPixel(mx, my, col[1], col[2], col[3], 1)
+        end
+    end
+
+    -- Plot player units/buildings (green) and enemies (red)
+    for u = 0, 195 do
+        if game.unit_type[u] ~= 0 then
+            local mx = math.min(127, math.max(0, math.floor(game.unit_x[u] / 2)))
+            local my = math.min(63, math.max(0, math.floor(game.unit_y[u] / 2)))
+            local col = (u < 64) and c_player or c_enemy
+            self.minimap_data:setPixel(mx, my, col[1], col[2], col[3], 1)
+            if (u >= 20 and u < 64) or u >= 128 then
+                if mx < 127 then self.minimap_data:setPixel(mx + 1, my, col[1], col[2], col[3], 1) end
+                if my < 63  then self.minimap_data:setPixel(mx, my + 1, col[1], col[2], col[3], 1) end
+            end
+        end
+    end
+
+    self.minimap_img:replacePixels(self.minimap_data)
 end
 
 function M:render_mouse_cursor(game)
@@ -561,8 +630,80 @@ function M:render_gameplay(game)
             end
         end
 
+        -- Draw HP bars on damaged units/buildings (or selected/hovered unit)
+        for i = 0, 195 do
+            local ut = game.unit_type[i]
+            if ut ~= 0 then
+                local cx = game.unit_x[i] - ox
+                local cy = game.unit_y[i] - oy
+                if cx >= 0 and cx < tw and cy >= 0 and cy < th then
+                    local max_hp = MAX_HP[ut] or 100
+                    local hp = game.unit_health[i] or max_hp
+                    local is_hovered = (game.hover_cx == cx and game.hover_cy == cy)
+                    local is_sel = (i == su) or (game.selected_group and game.selected_group[i])
+                    if hp < max_hp or is_hovered or is_sel then
+                        local is_big = (i >= 20 and i < 64) or (i >= 128 and ut ~= 30 and ut ~= 34)
+                        local bw = is_big and 28 or 14
+                        local px = lay.pf_x + cx * 16 + (is_big and 2 or 1)
+                        local py = lay.pf_y + cy * 16 + 1
+                        local ratio = math.max(0, math.min(1, hp / max_hp))
+                        local fill_w = math.max(1, math.floor(bw * ratio))
+                        local col = (ratio > 0.6) and 11 or ((ratio > 0.3) and 10 or 9)
+                        set_pal_color(M.C.BLACK)
+                        love.graphics.rectangle("fill", px - 1, py - 1, bw + 2, 3)
+                        set_pal_color(col)
+                        love.graphics.rectangle("fill", px, py, fill_w, 1)
+                    end
+                end
+            end
+        end
+
+        -- Draw selected squad brackets (box select group)
+        if game.selected_group then
+            for u, _ in pairs(game.selected_group) do
+                if game.unit_type[u] ~= 0 then
+                    local cx = game.unit_x[u] - ox
+                    local cy = game.unit_y[u] - oy
+                    if cx >= 0 and cx < tw and cy >= 0 and cy < th then
+                        self:draw_cursor(cx, cy, false, 11)
+                    end
+                end
+            end
+        end
+
+        -- Draw animated click order pings (green = move, red = attack)
+        if game.pings then
+            for _, ping in ipairs(game.pings) do
+                local cx = ping.x - ox
+                local cy = ping.y - oy
+                if cx >= 0 and cx < tw and cy >= 0 and cy < th then
+                    local px = lay.pf_x + cx * 16 + 8
+                    local py = lay.pf_y + cy * 16 + 8
+                    local rad = math.max(2, math.floor(ping.t * 14))
+                    set_pal_color(ping.kind == "attack" and 9 or 11)
+                    love.graphics.rectangle("line", px - rad + 0.5, py - rad + 0.5, rad * 2 - 1, rad * 2 - 1)
+                end
+            end
+        end
+
+        -- Draw box-select drag rectangle
+        if game.box_drag and game.box_drag.active then
+            local b = game.box_drag
+            local rx = math.min(b.x1, b.x2)
+            local ry = math.min(b.y1, b.y2)
+            local rw = math.abs(b.x2 - b.x1)
+            local rh = math.abs(b.y2 - b.y1)
+            if rw >= 3 or rh >= 3 then
+                set_pal_color(11, 0.18)
+                love.graphics.rectangle("fill", rx, ry, rw, rh)
+                set_pal_color(11, 1.0)
+                love.graphics.rectangle("line", rx + 0.5, ry + 0.5, rw, rh)
+            end
+        end
+
         -- Subtle mouse tile hover highlight in normal playing mode
         if game.state == "playing" and not game.browse_mode
+           and not (game.box_drag and game.box_drag.active)
            and game.hover_cx and game.hover_cx >= 0 and game.hover_cx < tw
            and game.hover_cy and game.hover_cy >= 0 and game.hover_cy < th then
             self:draw_cursor(game.hover_cx, game.hover_cy, false, M.C.GRAY_LIGHT)
@@ -578,6 +719,34 @@ function M:render_gameplay(game)
                 local is_big = (su >= 20 and su < 64) or (su >= 128 and game.unit_type[su] ~= 30 and game.unit_type[su] ~= 34)
                 self:draw_cursor(hx_u, hy_u, is_big, M.C.WHITE)
             end
+        end
+
+        -- Live clickable minimap (floating bottom-right in dynamic mode)
+        if lay.dynamic and game.show_minimap and lay.vw >= 380 and (hby - 10) >= 80 then
+            self.minimap_timer = self.minimap_timer - 1
+            if self.minimap_timer <= 0 then
+                self:update_minimap(game)
+                self.minimap_timer = 15
+            end
+            local mmx = lay.vw - 132
+            local mmy = hby - 68
+            self.minimap_rect = { x = mmx, y = mmy, w = 128, h = 64 }
+            -- Crisp retro bezel
+            self:draw_rect(mmx - 2, mmy - 2, 132, 68, M.C.FRAME)
+            set_pal_color(M.C.GRAY_LIGHT)
+            love.graphics.rectangle("line", mmx - 1.5, mmy - 1.5, 131, 67)
+            love.graphics.setColor(1, 1, 1, 1)
+            love.graphics.draw(self.minimap_img, mmx, mmy)
+            -- White camera viewport box on minimap
+            local vx1 = mmx + math.floor(ox / 2)
+            local vy1 = mmy + math.floor(oy / 2)
+            local vw1 = math.max(4, math.floor(tw / 2))
+            local vh1 = math.max(4, math.floor(th / 2))
+            set_pal_color(M.C.WHITE)
+            love.graphics.rectangle("line", vx1 + 0.5, vy1 + 0.5, vw1, vh1)
+            love.graphics.setColor(1, 1, 1, 1)
+        else
+            self.minimap_rect = nil
         end
     end
 

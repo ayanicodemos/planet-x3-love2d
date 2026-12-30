@@ -15,7 +15,9 @@ This document describes how the original 16-bit x86 real-mode MS-DOS engine ([`p
 | `src/assets.lua` | Loads & caches VGA screens, tilesets, fonts, maps, metadata | `src/system/diskio.s` |
 | `src/renderer.lua` | 320×200 virtual canvas, HUD, pixel font, cursors, menus, radar | `src/video/*.s`, `src/maingame/{coords,windows,menus,gameover}.s` |
 | `src/game.lua` | 18.2 Hz simulation, SoA entity arrays, AI, controls, save/load | `src/maingame/{game,builder,backgrnd,savegame}.s` |
-| `src/audio.lua` | PC Speaker stream decoder & square-wave PCM synthesizer | `src/audio/{soundsys,soundsup}.s` |
+| `src/audio.lua` | Win95/MSX/AdLib FM, Tandy PSG & PC Speaker synthesizer | `src/audio/{soundsys,soundsup}.s` |
+| `src/pathfind.lua` | Bounded binary-heap A\* pathfinder for 256×128 tile grid | — |
+| `src/settings.lua` | Persists audio/color/camera/CRT preferences (`px3_settings.txt`) | — |
 
 ---
 

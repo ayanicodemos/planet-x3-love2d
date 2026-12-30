@@ -34,6 +34,13 @@ function love.keypressed(key)
     elseif key == "f2" then
         -- Enter the Matrix (or CGA cyan/magenta, which is arguably worse for your eyes)
         renderer:cycle_color_mode()
+        game:save_settings()
+        audio:play_sfx(7)
+        return
+    elseif key == "f3" then
+        -- Optional CRT scanlines for peak 1993 monitor nostalgia
+        renderer.scanlines = not renderer.scanlines
+        game:save_settings()
         audio:play_sfx(7)
         return
     end
@@ -59,6 +66,6 @@ function love.wheelmoved(wx, wy)
     if wy ~= 0 and game.dynamic_view and game.state == "playing" then
         renderer:adjust_zoom(wy)
         renderer:compute_layout(game)
-        game:find_map_offset()
+        game:save_settings()
     end
 end

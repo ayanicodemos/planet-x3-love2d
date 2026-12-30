@@ -6,6 +6,8 @@ local bit = require("bit")
 local band, bor = bit.band, bit.bor
 local assets = require("src.assets")
 local renderer_mod = require("src.renderer")
+local pathfind = require("src.pathfind")
+local settings = require("src.settings")
 
 local M = {}
 
@@ -71,14 +73,39 @@ function M.new(renderer, audio)
     self.view_tiles_w = 19
     self.view_tiles_h = 9
     self.video_trans = true
+    self.edge_scroll = true
+    self.show_minimap = true
 
-    -- Mouse hover & pan state
+    -- Mouse hover, box-select, minimap drag, order pings & camera pan state
     self.hover_cx = nil
     self.hover_cy = nil
     self.hover_cmd_row = nil
     self.panning = false
     self.pan_accum_x = 0
     self.pan_accum_y = 0
+    self.edge_accum_x = 0
+    self.edge_accum_y = 0
+    self.minimap_dragging = false
+    self.box_drag = { active = false, x1 = 0, y1 = 0, x2 = 0, y2 = 0 }
+    self.selected_group = nil
+    self.pings = {}
+    self.unit_paths = {}
+
+    -- Load persisted user preferences
+    local cfg = settings.load()
+    self.dynamic_view = cfg.dynamic_view
+    self.edge_scroll  = cfg.edge_scroll
+    self.show_minimap = cfg.minimap
+    self.renderer.zoom = cfg.zoom
+    self.renderer.scanlines = cfg.scanlines
+    if cfg.color_mode and cfg.color_mode ~= "vga" then
+        self.renderer:set_color_mode(cfg.color_mode)
+    end
+    self.audio.mode      = cfg.audio_mode or "win95"
+    self.audio.music_on  = cfg.music_on
+    self.audio.sfx_on    = cfg.sfx_on
+    self.audio.music_vol = cfg.music_vol or 100
+    self.audio.sfx_vol   = cfg.sfx_vol or 80
 
     -- State machine: "intro", "settings", "credits", "playing", "radar", "game_menu", "popup", "gameover"
     self.state = "intro"
@@ -132,6 +159,35 @@ function M.new(renderer, audio)
 
     self.audio:play_music(0)
     return self
+end
+
+function M:save_settings()
+    settings.save({
+        audio_mode   = self.audio.mode,
+        color_mode   = self.renderer.color_mode,
+        dynamic_view = self.dynamic_view,
+        zoom         = self.renderer.zoom,
+        music_on     = self.audio.music_on,
+        sfx_on       = self.audio.sfx_on,
+        music_vol    = self.audio.music_vol,
+        sfx_vol      = self.audio.sfx_vol,
+        edge_scroll  = self.edge_scroll,
+        scanlines    = self.renderer.scanlines,
+        minimap      = self.show_minimap,
+    })
+end
+
+function M:add_ping(tx, ty, kind)
+    self.pings[#self.pings + 1] = { x = tx, y = ty, kind = kind or "move", t = 1.0 }
+end
+
+function M:center_camera_on(mx, my)
+    local tw = self.view_tiles_w or self.screen_width
+    local th = self.view_tiles_h or 9
+    local max_ox = math.max(0, 256 - tw)
+    local max_oy = math.max(0, 128 - th)
+    self.map_offs_x = math.max(0, math.min(max_ox, math.floor(mx - tw / 2)))
+    self.map_offs_y = math.max(0, math.min(max_oy, math.floor(my - th / 2)))
 end
 
 function M:get_tiledata(set_num)
@@ -404,7 +460,7 @@ function M:can_unit_enter(u, nx, ny)
     return band(attr, 0x01) ~= 0
 end
 
-function M:move_unit(u, dx, dy)
+function M:move_unit(u, dx, dy, follow_camera)
     local ux, uy = self.unit_x[u], self.unit_y[u]
     local nx, ny = ux + dx, uy + dy
     if not self:can_unit_enter(u, nx, ny) then
@@ -423,7 +479,8 @@ function M:move_unit(u, dx, dy)
     elseif dy > 0 and DIR_TILE_DOWN[ut] then self.unit_tile[u] = DIR_TILE_DOWN[ut]
     end
     self:map_set(nx, ny, self.unit_tile[u])
-    if u == self.selected_unit then
+    -- Only snap camera when driving directly with keyboard arrows (keeps free RTS camera!)
+    if follow_camera and u == self.selected_unit then
         self:find_map_offset()
     end
     return true
@@ -462,6 +519,47 @@ end
 function M:update(dt)
     if self.state ~= "playing" and self.state ~= "radar" then
         return
+    end
+
+    -- Update visual click pings
+    for i = #self.pings, 1, -1 do
+        self.pings[i].t = self.pings[i].t - dt * 2.6
+        if self.pings[i].t <= 0 then
+            table.remove(self.pings, i)
+        end
+    end
+
+    -- Smooth RTS edge scrolling when playing (if enabled & mouse is inside window)
+    if self.state == "playing" and self.edge_scroll and not self.panning and not self.minimap_dragging
+       and love.window.hasMouseFocus() then
+        local lay = self.renderer.layout
+        local vx, vy = self.renderer.mouse_vx, self.renderer.mouse_vy
+        local margin = 10
+        local speed = 22 * dt -- tiles per second
+        local ex, ey = 0, 0
+        if vx >= 0 and vx < lay.vw and vy >= 0 and vy < lay.vh then
+            if vx < margin then ex = -speed
+            elseif vx > lay.vw - margin then ex = speed end
+            if vy < margin then ey = -speed
+            elseif vy > lay.vh - margin then ey = speed end
+        end
+        if ex ~= 0 or ey ~= 0 then
+            self.edge_accum_x = self.edge_accum_x + ex
+            self.edge_accum_y = self.edge_accum_y + ey
+            local sx = (self.edge_accum_x >= 1) and 1 or ((self.edge_accum_x <= -1) and -1 or 0)
+            local sy = (self.edge_accum_y >= 1) and 1 or ((self.edge_accum_y <= -1) and -1 or 0)
+            if sx ~= 0 or sy ~= 0 then
+                self.edge_accum_x = self.edge_accum_x - sx
+                self.edge_accum_y = self.edge_accum_y - sy
+                local max_ox = math.max(0, 256 - lay.tiles_w)
+                local max_oy = math.max(0, 128 - lay.tiles_h)
+                self.map_offs_x = math.max(0, math.min(max_ox, self.map_offs_x + sx))
+                self.map_offs_y = math.max(0, math.min(max_oy, self.map_offs_y + sy))
+            end
+        else
+            self.edge_accum_x = 0
+            self.edge_accum_y = 0
+        end
     end
 
     self.tick_accum = self.tick_accum + dt
@@ -585,39 +683,58 @@ function M:run_unit_ai(u, ai)
     elseif ai == 4 then -- Headquarters idle
         self.unit_timer[u] = 255
 
-    elseif ai == 5 or ai == 13 then -- Traveller (5=exact, 13=adjacent)
+    elseif ai == 5 or ai == 13 then -- Traveller with bounded A* pathfinding (5=exact, 13=adjacent)
         self.unit_timer[u] = (self.unit_type[u] == 9) and 3 or 6
         local ux, uy = self.unit_x[u], self.unit_y[u]
-        local dx = self.unit_dest_x[u] - ux
-        local dy = self.unit_dest_y[u] - uy
-        local adx, ady = math.abs(dx), math.abs(dy)
+        local dest_x, dest_y = self.unit_dest_x[u], self.unit_dest_y[u]
+        local adx, ady = math.abs(dest_x - ux), math.abs(dest_y - uy)
         if (ai == 5 and adx == 0 and ady == 0) or (ai == 13 and adx <= 1 and ady <= 1) then
             local next_ai = self.unit_gen_a[u]
             self.unit_ai[u] = next_ai
             self.unit_timer[u] = 2
             self.unit_gen_a[u] = 0
+            self.unit_paths[u] = nil
             return
         end
-        local sx = dx > 0 and 1 or (dx < 0 and -1 or 0)
-        local sy = dy > 0 and 1 or (dy < 0 and -1 or 0)
-        local moved = false
-        if adx >= ady and sx ~= 0 then
-            moved = self:move_unit(u, sx, 0)
-            if not moved and sy ~= 0 then moved = self:move_unit(u, 0, sy) end
-        elseif sy ~= 0 then
-            moved = self:move_unit(u, 0, sy)
-            if not moved and sx ~= 0 then moved = self:move_unit(u, sx, 0) end
+
+        local path = self.unit_paths[u]
+        if not path or #path == 0 then
+            path = pathfind.find_path(ux, uy, dest_x, dest_y, function(nx, ny)
+                return self:can_unit_enter(u, nx, ny)
+            end, ai == 13, 450)
+            self.unit_paths[u] = path
         end
-        if not moved then
-            -- Simple detour
-            local alt = { {0,1}, {0,-1}, {1,0}, {-1,0} }
-            local pick = alt[math.random(1, 4)]
-            if not self:move_unit(u, pick[1], pick[2]) then
-                self.unit_alt_x[u] = self.unit_alt_x[u] + 1
-                if self.unit_alt_x[u] > 8 then
-                    self.unit_ai[u] = (self.unit_type[u] == 8) and 43 or 0
-                    self.unit_alt_x[u] = 0
+
+        local moved = false
+        if path and #path > 0 then
+            local step = path[1]
+            local sdx, sdy = step[1] - ux, step[2] - uy
+            if math.abs(sdx) + math.abs(sdy) == 1 and self:move_unit(u, sdx, sdy, false) then
+                table.remove(path, 1)
+                moved = true
+            else
+                -- Path blocked dynamically (e.g. another unit); recompute once
+                self.unit_paths[u] = nil
+                path = pathfind.find_path(ux, uy, dest_x, dest_y, function(nx, ny)
+                    return self:can_unit_enter(u, nx, ny)
+                end, ai == 13, 450)
+                self.unit_paths[u] = path
+                if path and #path > 0 then
+                    local s2 = path[1]
+                    if self:move_unit(u, s2[1] - ux, s2[2] - uy, false) then
+                        table.remove(path, 1)
+                        moved = true
+                    end
                 end
+            end
+        end
+
+        if not moved then
+            self.unit_alt_x[u] = self.unit_alt_x[u] + 1
+            if self.unit_alt_x[u] > 4 then
+                self.unit_ai[u] = (self.unit_type[u] == 8) and 43 or 0
+                self.unit_alt_x[u] = 0
+                self.unit_paths[u] = nil
             end
         else
             self.unit_alt_x[u] = 0
@@ -1364,11 +1481,11 @@ function M:get_active_menu_items()
             "   LOAD GAME    ",
             "  VIEW:" .. (self.dynamic_view and "DYNAMIC  " or "CLASSIC  "),
             " COLOR:" .. self.renderer:get_color_mode_label() .. " ",
-            "TRANSPARENCY-" .. (self.video_trans and "ON " or "OFF"),
-            "    MUSIC-" .. (self.audio.music_on and "ON    " or "OFF   "),
+            "EDGE SCRL-" .. (self.edge_scroll and "ON    " or "OFF   "),
+            "CRT LINES-" .. (self.renderer.scanlines and "ON    " or "OFF   "),
             "  AUDIO:" .. self.audio:get_mode_label() .. " ",
-            "  SOUND FX-" .. (self.audio.sfx_on and "ON   " or "OFF  "),
-            " MOUSE CTRL-ON  ",
+            string.format("MUS:%s VOL:%3d%%", self.audio.music_on and "ON " or "OFF", self.audio.music_vol),
+            string.format("SFX:%s VOL:%3d%%", self.audio.sfx_on and "ON " or "OFF", self.audio.sfx_vol),
             "   EXIT GAME    ",
         }
     end
@@ -1777,10 +1894,17 @@ function M:keypressed(key)
         if su <= 19 and ut ~= 0 and (ai == 0 or ai == 38 or ai == 43) then
             local dx = (key == "left" and -1) or (key == "right" and 1) or 0
             local dy = (key == "up" and -1) or (key == "down" and 1) or 0
-            if self:move_unit(su, dx, dy) then
+            if self:move_unit(su, dx, dy, true) then
                 self.audio:play_sfx(17)
             end
         end
+    elseif key == "c" then
+        self:find_map_offset()
+        self.hilite_mode = 6
+    elseif key == "n" then
+        self.show_minimap = not self.show_minimap
+        self:save_settings()
+        self.audio:play_sfx(7)
     elseif key == "return" then
         self:start_browse(false, function(cancelled, tx, ty)
             if cancelled then return end
@@ -2013,9 +2137,11 @@ function M:activate_menu_item()
             self.audio:play_sfx(7)
         elseif sel == 6 then
             self.audio:cycle_mode()
+            self:save_settings()
             self.audio:play_sfx(7)
         elseif sel == 7 then
             self.renderer:cycle_color_mode()
+            self:save_settings()
             self.audio:play_sfx(7)
         end
     elseif self.state == "game_menu" then
@@ -2038,26 +2164,49 @@ function M:activate_menu_item()
             self.dynamic_view = not self.dynamic_view
             self.renderer:compute_layout(self)
             self:find_map_offset()
+            self:save_settings()
             self.audio:play_sfx(7)
         elseif sel == 5 then
             self.renderer:cycle_color_mode()
+            self:save_settings()
             self.audio:play_sfx(7)
         elseif sel == 6 then
-            self.video_trans = not self.video_trans
+            self.edge_scroll = not self.edge_scroll
+            self:save_settings()
             self.audio:play_sfx(7)
         elseif sel == 7 then
-            self.audio:set_music_on(not self.audio.music_on)
+            self.renderer.scanlines = not self.renderer.scanlines
+            self:save_settings()
             self.audio:play_sfx(7)
         elseif sel == 8 then
             self.audio:cycle_mode()
+            self:save_settings()
             self.audio:play_sfx(7)
         elseif sel == 9 then
-            self.audio.sfx_on = not self.audio.sfx_on
+            if self.audio.music_on then
+                if self.audio.music_vol <= 25 then
+                    self.audio:set_music_on(false)
+                else
+                    self.audio:cycle_music_volume()
+                end
+            else
+                self.audio:set_music_volume(100)
+                self.audio:set_music_on(true)
+            end
+            self:save_settings()
             self.audio:play_sfx(7)
         elseif sel == 10 then
-            self.popup_lines = { "PLEASE DO NOT", " PRESS THIS", "BUTTON AGAIN. " }
-            self.popup_return_state = "game_menu"
-            self.state = "popup"
+            if self.audio.sfx_on then
+                if self.audio.sfx_vol <= 25 then
+                    self.audio.sfx_on = false
+                else
+                    self.audio:cycle_sfx_volume()
+                end
+            else
+                self.audio.sfx_vol = 100
+                self.audio.sfx_on = true
+            end
+            self:save_settings()
             self.audio:play_sfx(7)
         elseif sel == 11 then
             self.state = "intro"
@@ -2095,6 +2244,21 @@ function M:mousemoved(vx, vy, dx, dy)
     local lay = self.renderer.layout
     local hx = lay.hud_x
     local by_off = lay.hud_bot_y - 154
+
+    -- Minimap drag camera jump
+    if self.minimap_dragging and self.renderer.minimap_rect then
+        local mm = self.renderer.minimap_rect
+        local mx = math.max(0, math.min(127, vx - mm.x)) * 2
+        local my = math.max(0, math.min(63, vy - mm.y)) * 2
+        self:center_camera_on(mx, my)
+        return
+    end
+
+    -- Box-select drag update
+    if self.box_drag.active then
+        self.box_drag.x2 = vx
+        self.box_drag.y2 = vy
+    end
 
     -- Middle-mouse camera pan
     if self.panning then
@@ -2143,6 +2307,59 @@ end
 function M:mousereleased(vx, vy, button)
     if button == 3 then
         self.panning = false
+    elseif button == 1 then
+        if self.minimap_dragging then
+            self.minimap_dragging = false
+            return
+        end
+        if self.box_drag.active then
+            self.box_drag.active = false
+            local b = self.box_drag
+            local lay = self.renderer.layout
+            if math.abs(b.x2 - b.x1) >= 6 or math.abs(b.y2 - b.y1) >= 6 then
+                -- Box select all player mobile units (0..19) inside rectangle
+                local rx1, rx2 = math.min(b.x1, b.x2), math.max(b.x1, b.x2)
+                local ry1, ry2 = math.min(b.y1, b.y2), math.max(b.y1, b.y2)
+                local grp = {}
+                local first = nil
+                local count = 0
+                for u = 0, 19 do
+                    if self.unit_type[u] ~= 0 then
+                        local ux = lay.pf_x + (self.unit_x[u] - self.map_offs_x) * 16 + 8
+                        local uy = lay.pf_y + (self.unit_y[u] - self.map_offs_y) * 16 + 8
+                        if ux >= rx1 and ux <= rx2 and uy >= ry1 and uy <= ry2 then
+                            grp[u] = true
+                            count = count + 1
+                            if not first then first = u end
+                        end
+                    end
+                end
+                if count > 0 then
+                    self.selected_group = (count > 1) and grp or nil
+                    self.selected_unit = first
+                    self.hilite_mode = 6
+                    self.build_menu_page = nil
+                    self.audio:play_sfx(13)
+                end
+            else
+                -- Single click: select unit or building at tile
+                local cx = math.floor((vx - lay.pf_x) / 16)
+                local cy = math.floor((vy - lay.pf_y) / 16)
+                if cx >= 0 and cx < lay.tiles_w and cy >= 0 and cy < lay.tiles_h then
+                    local tx = self.map_offs_x + cx
+                    local ty = self.map_offs_y + cy
+                    local ax, ay = self:adjust_co_for_building(tx, ty)
+                    local found = self:find_unit_at(ax, ay)
+                    if found then
+                        self.selected_group = nil
+                        self.selected_unit = found
+                        self.hilite_mode = 6
+                        self.build_menu_page = nil
+                        self.audio:play_sfx(13)
+                    end
+                end
+            end
+        end
     end
 end
 
@@ -2209,6 +2426,20 @@ function M:mousepressed(vx, vy, button)
         end
     end
 
+    -- Click on live minimap (jump camera immediately!)
+    if self.renderer.minimap_rect then
+        local mm = self.renderer.minimap_rect
+        if vx >= mm.x - 2 and vx <= mm.x + mm.w + 2 and vy >= mm.y - 2 and vy <= mm.y + mm.h + 2 then
+            if button == 1 then
+                self.minimap_dragging = true
+                local mx = math.max(0, math.min(127, vx - mm.x)) * 2
+                local my = math.max(0, math.min(63, vy - mm.y)) * 2
+                self:center_camera_on(mx, my)
+            end
+            return
+        end
+    end
+
     -- Left-click on Command Window buttons (bottom-right panel)
     local cmd_x = hx + 224
     local cmd_y = by_off + 164
@@ -2243,56 +2474,97 @@ function M:mousepressed(vx, vy, button)
             self.browse_callback = nil
             if cb then cb(false, tx, ty) end
         else
-            -- Select unit or building at tile
-            local ax, ay = self:adjust_co_for_building(tx, ty)
-            local found = self:find_unit_at(ax, ay)
-            if found then
-                self.selected_unit = found
-                self.hilite_mode = 6
-                self.build_menu_page = nil
-                self.audio:play_sfx(13)
-            end
+            -- Start box-select drag (resolves to single click or squad select on release)
+            self.box_drag.active = true
+            self.box_drag.x1 = vx
+            self.box_drag.y1 = vy
+            self.box_drag.x2 = vx
+            self.box_drag.y2 = vy
         end
     elseif button == 2 then
-        local su = self.selected_unit
+        -- Collect squad units (either box-selected group or single selected_unit)
+        local squad = {}
+        if self.selected_group then
+            for u, _ in pairs(self.selected_group) do
+                if self.unit_type[u] ~= 0 then squad[#squad + 1] = u end
+            end
+            table.sort(squad)
+        end
+        if #squad == 0 then
+            squad[1] = self.selected_unit
+        end
+
+        local su = squad[1]
         local ut = self.unit_type[su]
         local ai = self.unit_ai[su]
 
         -- Missile Silo: right-click sets target coordinates directly!
-        if ut == 26 and ai == 0 then
+        if #squad == 1 and ut == 26 and ai == 0 then
             self.unit_dest_x[su] = tx
             self.unit_dest_y[su] = ty
+            self:add_ping(tx, ty, "attack")
             self.audio:play_sfx(18)
             return
         end
 
-        -- Mobile player unit: right-click enemy to fire, or ground to move!
-        if su <= 19 and ut ~= 0 and (ai == 0 or ai == 43 or ai == 5 or ai == 38) then
-            local ax, ay = self:adjust_co_for_building(tx, ty)
-            local target = self:find_unit_at(ax, ay)
-            if target and target >= 64 and target <= 195 and (ut == 2 or ut == 3 or ut == 4 or ut == 9) then
-                local ux, uy = self.unit_x[su], self.unit_y[su]
-                if math.abs(tx - ux) <= 5 and math.abs(ty - uy) <= 4 then
-                    if self.unit_gen_c[su] == 0 or ai ~= 38 then
-                        self.last_attack_x, self.last_attack_y = tx, ty
-                        local is_heavy = (ut == 3)
-                        self:spawn_projectile(ux, uy, tx, ty, target, is_heavy and 50 or 25, is_heavy and 0xB6 or 0xB7)
-                        self.unit_gen_c[su] = 1
-                        self.unit_timer[su] = 8
-                        self.unit_ai[su] = 38
+        -- Check if right-clicking an enemy unit/building
+        local ax, ay = self:adjust_co_for_building(tx, ty)
+        local target = self:find_unit_at(ax, ay)
+        local is_enemy = (target and target >= 64 and target <= 195)
+
+        local spread = {
+            {0,0}, {1,0}, {-1,0}, {0,1}, {0,-1},
+            {1,1}, {-1,1}, {1,-1}, {-1,-1},
+            {2,0}, {-2,0}, {0,2}, {0,-2},
+        }
+        local ordered_any = false
+        local fired_any = false
+
+        for idx, u in ipairs(squad) do
+            local u_t = self.unit_type[u]
+            local u_ai = self.unit_ai[u]
+            if u <= 19 and u_t ~= 0 and (u_ai == 0 or u_ai == 43 or u_ai == 5 or u_ai == 38) then
+                if is_enemy and (u_t == 2 or u_t == 3 or u_t == 4 or u_t == 9) then
+                    local ux, uy = self.unit_x[u], self.unit_y[u]
+                    if math.abs(tx - ux) <= 5 and math.abs(ty - uy) <= 4 then
+                        if self.unit_gen_c[u] == 0 or u_ai ~= 38 then
+                            self.last_attack_x, self.last_attack_y = tx, ty
+                            local is_heavy = (u_t == 3)
+                            self:spawn_projectile(ux, uy, tx, ty, target, is_heavy and 50 or 25, is_heavy and 0xB6 or 0xB7)
+                            self.unit_gen_c[u] = 1
+                            self.unit_timer[u] = 8
+                            self.unit_ai[u] = 38
+                            fired_any = true
+                        end
+                    elseif u_ai == 0 or u_ai == 43 or u_ai == 5 then
+                        -- Out of range: march closer to enemy!
+                        local off = spread[((idx - 1) % #spread) + 1]
+                        self.unit_dest_x[u] = math.max(0, math.min(255, tx + off[1]))
+                        self.unit_dest_y[u] = math.max(0, math.min(127, ty + off[2]))
+                        self.unit_gen_a[u] = (u_t == 8) and 43 or 0
+                        self.unit_ai[u] = 5
+                        self.unit_paths[u] = nil
+                        self.unit_timer[u] = 2
+                        ordered_any = true
                     end
-                    return
+                elseif u_ai == 0 or u_ai == 43 or u_ai == 5 then
+                    local off = spread[((idx - 1) % #spread) + 1]
+                    self.unit_dest_x[u] = math.max(0, math.min(255, tx + off[1]))
+                    self.unit_dest_y[u] = math.max(0, math.min(127, ty + off[2]))
+                    self.unit_gen_a[u] = (u_t == 8) and 43 or 0
+                    self.unit_ai[u] = 5
+                    self.unit_paths[u] = nil
+                    self.unit_timer[u] = 2
+                    ordered_any = true
                 end
             end
-            -- Move to tile
-            if ai == 0 or ai == 43 or ai == 5 then
-                self.unit_dest_x[su] = tx
-                self.unit_dest_y[su] = ty
-                self.unit_gen_a[su] = (ut == 8) and 43 or 0
-                self.unit_ai[su] = 5
-                self.unit_timer[su] = 2
-                self.audio:play_sfx(18)
-            end
+        end
+
+        if fired_any then
+            self:add_ping(tx, ty, "attack")
+        elseif ordered_any then
+            self:add_ping(tx, ty, is_enemy and "attack" or "move")
+            self.audio:play_sfx(18)
         end
     end
 end

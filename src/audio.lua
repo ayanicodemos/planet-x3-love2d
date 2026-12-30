@@ -698,6 +698,8 @@ function M.new()
     self.mode = "win95" -- Default: Sound Blaster 16 / OPL3 Stereo ("win95", "msx", "adlib", "tandy", "speaker")
     self.music_on = true
     self.sfx_on = true
+    self.music_vol = 100 -- 25..100
+    self.sfx_vol = 80    -- 25..100
     self.sfx_sources = {}
     self.music_cache = { win95 = {}, msx = {}, adlib = {}, tandy = {}, speaker = {} }
     self.current_music = nil
@@ -738,10 +740,36 @@ function M:cycle_mode()
     end
 end
 
+function M:set_music_volume(pct)
+    self.music_vol = pct
+    if self.current_music then
+        self.current_music:setVolume(pct / 100)
+    end
+end
+
+function M:cycle_music_volume()
+    local steps = { 100, 75, 50, 25 }
+    local next_v = 100
+    for i, v in ipairs(steps) do
+        if v == self.music_vol then next_v = steps[(i % #steps) + 1]; break end
+    end
+    self:set_music_volume(next_v)
+end
+
+function M:cycle_sfx_volume()
+    local steps = { 100, 75, 50, 25 }
+    local next_v = 80
+    for i, v in ipairs(steps) do
+        if v == self.sfx_vol then next_v = steps[(i % #steps) + 1]; break end
+    end
+    self.sfx_vol = next_v
+end
+
 function M:play_sfx(id)
     if not self.sfx_on then return end
     local src = self.sfx_sources[id]
     if src then
+        src:setVolume(self.sfx_vol / 100)
         src:stop()
         src:play()
     end
@@ -789,6 +817,7 @@ function M:play_music(track_id)
     if src then
         self.current_music = src
         src:setLooping(track_id ~= 8 and track_id ~= 9)
+        src:setVolume(self.music_vol / 100)
         src:stop()
         src:play()
     end

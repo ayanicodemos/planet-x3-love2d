@@ -18,10 +18,10 @@ Ele foi portado a partir da engine open-source em Assembly 8086 ([`px3_ose`](htt
 
 ## O que tem de legal aqui
 
-* **Mapa dinâmico (Widescreen):** Redimensione a janela ou aperte `F11` pra tela cheia e o campo de jogo cresce pra ocupar o espaço todo (tipo uma TARDIS, maior por dentro). A rodinha do mouse ajusta o zoom de 1× até 4×, e se der saudade do jeitão apertado de 1990, dá pra voltar pro modo clássico `320×200` no menu `ESC`.
-* **Mouse de verdade:** Botão esquerdo seleciona unidades e clica direto nos botões de comando, botão direito move/ataca/cancela e botão do meio arrasta a câmera. Até a setinha do mouse e a mira foram feitas em pixel art no estilo do jogo.
-* **9 modos de cores retrô:** Aperte `F2` a qualquer hora (ou mude nos menus) pra testar VGA 256, EGA 16, CGA Composite, CGA Ciano/Magenta, CGA Vermelho/Verde/Amarelo, Hercules Verde (modo Matrix instantâneo), Monitor Âmbar, CGA Preto e Branco e Escala de Cinza.
-* **Troca de placa de som ao vivo:** Dá pra alternar entre **Win95 Sound** (estéreo encorpado estilo Sound Blaster 16 / OPL3), **MSX Sound** (estilo MoonSound / OPL4 com brilho harmônico e reverb espacial), **AdLib (OPL2)**, **Tandy (SN76489)** e **PC Speaker** direto nos menus e ouvir a diferença na hora.
+* **Mapa dinâmico & câmera livre de RTS:** Redimensione a janela ou aperte `F11` pra tela cheia e o mapa cresce pra ocupar a tela toda (tipo uma TARDIS, maior por dentro). Role a câmera pelas **bordas da tela**, arrastando o **botão do meio** ou clicando/arrastando no **minimapa ao vivo** (`N` liga/desliga, `C` centraliza na unidade). Rodinha do mouse ajusta o zoom de 1× até 4×, e dá pra voltar pro clássico `320×200` no menu `ESC`.
+* **Mouse completo + Box Select + Pathfinding A\*:** Botão esquerdo seleciona ou **arrasta uma caixa** pra comandar um pelotão inteiro; botão direito move, ataca ou cancela (com ping visual no mapa e barrinhas de HP). As unidades usam **pathfinding A\*** pra contornar pedras e atravessar pontes sem travar. Tudo com seta e mira em pixel art.
+* **9 modos de cores retrô + Scanlines CRT:** Aperte `F2` a qualquer hora pra testar VGA 256, EGA 16, CGA Composite, CGA CMY/RGY, Hercules Verde (modo Matrix instantâneo), Monitor Âmbar, CGA P&B ou Escala de Cinza — e `F3` pra ligar/desligar scanlines de monitor de tubo.
+* **5 modos de som ao vivo + volumes separados:** Alterne entre **Win95 Sound** (estéreo estilo Sound Blaster 16 / OPL3), **MSX Sound** (estilo MoonSound / OPL4 com brilho harmônico e reverb), **AdLib (OPL2)**, **Tandy (SN76489)** e **PC Speaker** nos menus, com volume independente pra Música/SFX e preferências salvas automaticamente.
 * **Todos os 14 mapas e climas:** Grama, neve, deserto, espelhamento de mapa e até o mapa bônus *Six Islands*.
 * **Save compatível com DOS:** Lê e grava o mesmo `SAVEGAME.DAT` do jogo original.
 
@@ -61,9 +61,10 @@ love .
 | Ação | Tecla / Mouse |
 |---|---|
 | Mover unidade / cursor | Setas |
-| Selecionar unidade / clicar comando | Botão esquerdo ou `Enter` |
-| Mover / atacar inimigo / cancelar | Botão direito |
-| Arrastar câmera | Arrastar com botão do meio |
+| Selecionar / caixa de grupo / clicar comando | Botão esquerdo ou arrastar (ou `Enter`) |
+| Mover grupo / atacar inimigo / cancelar | Botão direito |
+| Mover câmera | Bordas da tela, botão do meio ou minimapa |
+| Centralizar câmera / mostrar minimapa | `C` / `N` |
 | Zoom (no modo dinâmico) | Rodinha do mouse |
 | Trocar de unidade | `Tab`, `+`, `-` |
 | Trocar de prédio | `PgDn` (`]`), `PgUp` (`[`) |
@@ -72,7 +73,7 @@ love .
 | Builder | `B` Construir, `Z` Demolir, `P` Pegar, `D` Soltar, `W` Muro, `V` Ponte |
 | Silo de Míssil | `B` Montar, botão direito (ou `X`/`Y`) mirar, `L` Lançar |
 | Cancelar tarefa | `A` |
-| Trocar modo de cores | `F2` |
+| Trocar modo de cores / Scanlines CRT | `F2` / `F3` |
 | Menu / Pausa | `ESC` |
 | Tela cheia | `F11` |
 

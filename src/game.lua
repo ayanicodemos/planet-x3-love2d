@@ -920,26 +920,28 @@ function M:run_unit_ai(u, ai)
         end
         self.unit_ai[u] = 0
 
-    elseif ai == 27 then -- Convert to Sentry Mode
+    elseif ai == 27 then -- Convert to Sentry Mode (Heavy Tank tile + 8 -> 0x94..0x97)
         self.unit_timer[u] = 6
         self.unit_working[u] = self.unit_working[u] + 1
         if self.unit_working[u] >= 11 then
             self.unit_working[u] = 0
             self.unit_type[u] = 32
-            self.unit_tile[u] = 0x8A
-            self:map_set(self.unit_x[u], self.unit_y[u], 0x8A)
+            local nt = self.unit_tile[u] + 8
+            self.unit_tile[u] = nt
+            self:map_set(self.unit_x[u], self.unit_y[u], nt)
             self.unit_ai[u] = 23
             self.unit_timer[u] = 10
         end
 
-    elseif ai == 28 then -- Convert to Assault Mode
+    elseif ai == 28 then -- Convert to Assault Mode (Sentry Tank tile - 8 -> 0x8C..0x8F)
         self.unit_timer[u] = 6
         self.unit_working[u] = self.unit_working[u] + 1
         if self.unit_working[u] >= 11 then
             self.unit_working[u] = 0
             self.unit_type[u] = 3
-            self.unit_tile[u] = 0x8C
-            self:map_set(self.unit_x[u], self.unit_y[u], 0x8C)
+            local nt = self.unit_tile[u] - 8
+            self.unit_tile[u] = nt
+            self:map_set(self.unit_x[u], self.unit_y[u], nt)
             self.unit_ai[u] = 0
         end
 
@@ -950,13 +952,14 @@ function M:run_unit_ai(u, ai)
         self.unit_timer[u] = 90
         self.unit_gen_a[u] = self.unit_gen_a[u] + 1
         if self.unit_gen_a[u] == 1 then
+            self.unit_tile_under[u] = self:map_get(self.unit_x[u], self.unit_y[u])
             self:map_set(self.unit_x[u], self.unit_y[u], 0xDF)
         elseif self.unit_gen_a[u] >= 5 then
             self.unit_type[u] = 30
             self.unit_ai[u] = 18
-            self.unit_tile[u] = 0xD7
+            self.unit_tile[u] = 0xAF -- Real SENTRY POD tile!
             self.unit_health[u] = 100
-            self:map_set(self.unit_x[u], self.unit_y[u], 0xD7)
+            self:map_set(self.unit_x[u], self.unit_y[u], 0xAF)
         end
 
     elseif ai == 31 then -- Protoid Building construction

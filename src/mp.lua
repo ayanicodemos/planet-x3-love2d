@@ -90,18 +90,18 @@ function M:host_room(game)
     game.mp.room_id = rid
     game.mp.local_slot = 1
     game.mp.slots = {
-        { kind = "human", name = (#game.mp.player_name > 0) and game.mp.player_name or "COMMANDER", color = 1, team = 1, ready = true },
-        { kind = "open",  name = "", color = 2, team = 2, ready = false },
-        { kind = "open",  name = "", color = 3, team = 1, ready = false },
-        { kind = "open",  name = "", color = 4, team = 2, ready = false },
+        { kind = "human", name = (#game.mp.player_name > 0) and game.mp.player_name or "COMMANDER", color = 1, team = 1, faction = "humans", ready = true },
+        { kind = "open",  name = "", color = 2, team = 2, faction = "protoids", ready = false },
+        { kind = "open",  name = "", color = 3, team = 1, faction = "humans",   ready = false },
+        { kind = "open",  name = "", color = 4, team = 2, faction = "protoids", ready = false },
     }
     game.mp.chat = {}
-    game:add_lobby_chat("SYSTEM", "HOSTING ROOM " .. rid .. " (UDP " .. tostring(self.net.bound_port) .. ")")
-    game:add_lobby_chat("SYSTEM", "LAN AUTO-DISCOVERY ACTIVE")
-    if self.net.tracker_url then
-        if self.net:register_room_id(rid) then
-            game:add_lobby_chat("SYSTEM", "ROOM ID REGISTERED ON TRACKER")
-        end
+    game:add_lobby_chat("SYSTEM", "HOSTING ROOM " .. rid .. " (LAN + CLOUDFLARE)")
+    local rok, rerr = self.net:connect_relay_host(rid)
+    if rok then
+        game:add_lobby_chat("SYSTEM", "INTERNET RELAY ONLINE! SHARE ID: " .. rid)
+    else
+        game:add_lobby_chat("SYSTEM", "LAN ONLY (RELAY: " .. tostring(rerr) .. ")")
     end
     game.state = "mp_lobby"
     game.audio:play_sfx(9)
@@ -138,6 +138,7 @@ function M:broadcast_lobby(game)
         fields[#fields + 1] = tostring(sl.color)
         fields[#fields + 1] = tostring(sl.team)
         fields[#fields + 1] = sl.ready and "1" or "0"
+        fields[#fields + 1] = sl.faction or "humans"
     end
     self.net:broadcast(Net.encode_msg("LOBBY", fields), true)
 end
@@ -273,7 +274,7 @@ local function spawn_resources(game, min_pt, gas_pt, target_rocks, target_crysta
     end
 end
 
-local function spawn_player_base(game, pid, sx, sy, pad_tile)
+local function spawn_player_base(game, pid, sx, sy, pad_tile, faction)
     local rng = M.SLOT_RANGES[pid]
     -- Clear a clean 6x6 open grass zone around HQ so player can move and build freely
     for oy = -2, 3 do
@@ -288,7 +289,43 @@ local function spawn_player_base(game, pid, sx, sy, pad_tile)
             game:map_set(sx + ox, sy + oy, floor_tile)
         end
     end
-    -- Place 2x2 HQ tiles (0x7C, 0x7D, 0x84, 0x85)
+
+    if faction == "protoids" then
+        -- Protoid Pyramid HQ (0xCC, 0xCD, 0xD4, 0xD5) + 2 starting Protoid Workers!
+        game:map_set(sx,     sy,     0xCC)
+        game:map_set(sx + 1, sy,     0xCD)
+        game:map_set(sx,     sy + 1, 0xD4)
+        game:map_set(sx + 1, sy + 1, 0xD5)
+
+        local hq = rng.bld_a
+        game.unit_type[hq] = 33 -- Pyramid HQ
+        game.unit_owner[hq] = pid
+        game.unit_tile[hq] = 0xCC
+        game.unit_tile_under[hq] = floor_tile
+        game.unit_health[hq] = 250
+        game.unit_ai[hq] = 55 -- Playable Protoid Pyramid passive trickle
+        game.unit_timer[hq] = 20
+        game.unit_x[hq] = sx
+        game.unit_y[hq] = sy
+
+        for w = 0, 1 do
+            local bx, by = sx + w, math.min(126, sy + 2)
+            local b = rng.mob_a + w
+            game.unit_type[b] = 5 -- Protoid Worker
+            game.unit_owner[b] = pid
+            game.unit_tile[b] = 0xA8
+            game.unit_tile_under[b] = floor_tile
+            game.unit_health[b] = 50
+            game.unit_ai[b] = 0
+            game.unit_timer[b] = 1
+            game.unit_x[b] = bx
+            game.unit_y[b] = by
+            game:map_set(bx, by, 0xA8)
+        end
+        return hq, rng.mob_a
+    end
+
+    -- Human 2x2 HQ tiles (0x7C, 0x7D, 0x84, 0x85)
     game:map_set(sx,     sy,     0x7C)
     game:map_set(sx + 1, sy,     0x7D)
     game:map_set(sx,     sy + 1, 0x84)
@@ -334,10 +371,12 @@ function M:start_mp_match_host(game)
     game.mp_mode = mp.mode_idx -- 1=FFA, 2=2V2, 3=COOP
     game.player_team = {}
     game.player_color = {}
+    game.player_faction = {}
     game.p_res = {}
     for p = 1, 4 do
         local sl = mp.slots[p]
         game.player_color[p] = sl.color or p
+        game.player_faction[p] = sl.faction or "humans"
         if mp.mode_idx == 1 then
             game.player_team[p] = p
         elseif mp.mode_idx == 2 then
@@ -453,6 +492,20 @@ function M:start_mp_match_host(game)
     local target_rocks = math.max(48, math.min(90, p1_rocks))
     local target_crys  = math.max(6,  math.min(12, p1_crys))
 
+    -- If P1 selected Protoids, replace P1's Human HQ & units with a Protoid Pyramid + 2 Workers!
+    if game.player_faction[1] == "protoids" then
+        for u = 0, 31 do
+            if game.unit_type[u] ~= 0 then
+                local ux, uy = game.unit_x[u], game.unit_y[u]
+                game:map_set(ux, uy, game.unit_tile_under[u] or 0x01)
+                game.unit_type[u] = 0
+                game.unit_owner[u] = 0
+            end
+        end
+        spawn_player_base(game, 1, p1_hq_x, p1_hq_y, pad_tile, "protoids")
+        game.selected_unit = M.SLOT_RANGES[1].mob_a
+    end
+
     -- Ensure P1 also has minerals & gas if map spawn lacks them
     if pre and pre[1] then
         spawn_resources(game, tx_pt(pre[1].add_min), tx_pt(pre[1].add_gas), target_rocks, target_crys, p1_hq_x, p1_hq_y)
@@ -472,7 +525,7 @@ function M:start_mp_match_host(game)
                 min_pt = { x = math.min(244, sx + 9), y = sy }
                 gas_pt = { x = sx, y = math.max(8, sy - 9) }
             end
-            spawn_player_base(game, p, sx, sy, pad_tile)
+            spawn_player_base(game, p, sx, sy, pad_tile, game.player_faction[p])
             -- Even if the map had a few scattered rocks, top up to match P1's mineral richness!
             local cur_r, cur_c = count_nearby_minerals(game, sx, sy, 22)
             local need_r = math.max(0, target_rocks - cur_r)
@@ -528,6 +581,10 @@ function M:send_cmd_build(su, bidx, bx, by)
     self.net:send_to_host(Net.encode_msg("CMD", { "BUILD", tostring(su), tostring(bidx), tostring(bx), tostring(by) }), true)
 end
 
+function M:send_cmd_tile_action(su, ai_code, tx, ty)
+    self.net:send_to_host(Net.encode_msg("CMD", { "ACT", tostring(su), tostring(ai_code), tostring(tx), tostring(ty) }), true)
+end
+
 -- --- Host-Side Client Command Execution ---
 
 function M:exec_client_cmd(game, pid, fields)
@@ -559,6 +616,18 @@ function M:exec_client_cmd(game, pid, fields)
         local by = tonumber(fields[5])
         if su and game.unit_type[su] ~= 0 and game.unit_owner[su] == pid then
             game:exec_build_for_player(pid, su, bidx, bx, by)
+        end
+    elseif kind == "ACT" then
+        local su = tonumber(fields[2])
+        local ai_code = tonumber(fields[3])
+        local tx = tonumber(fields[4]) or 0
+        local ty = tonumber(fields[5]) or 0
+        if su and ai_code and game.unit_type[su] ~= 0 and game.unit_owner[su] == pid then
+            game.unit_dest_x[su] = tx
+            game.unit_dest_y[su] = ty
+            game.unit_gen_a[su] = ai_code
+            game.unit_ai[su] = 13
+            game.unit_timer[su] = 2
         end
     end
 end
@@ -779,6 +848,8 @@ function M:update(game, dt)
                         sl.color = (sl.color % #MenuUI.TEAM_COLORS) + 1
                     elseif act == "team" and game.mp.mode_idx == 2 then
                         sl.team = (sl.team == 1) and 2 or 1
+                    elseif act == "faction" then
+                        sl.faction = (sl.faction == "protoids") and "humans" or "protoids"
                     elseif act == "ready" then
                         sl.ready = not sl.ready
                     end
@@ -802,13 +873,14 @@ function M:update(game, dt)
                     local idx = 7
                     for s = 1, 4 do
                         game.mp.slots[s] = {
-                            kind  = f[idx] or "open",
-                            name  = f[idx + 1] or "",
-                            color = tonumber(f[idx + 2]) or s,
-                            team  = tonumber(f[idx + 3]) or 1,
-                            ready = (f[idx + 4] == "1"),
+                            kind    = f[idx] or "open",
+                            name    = f[idx + 1] or "",
+                            color   = tonumber(f[idx + 2]) or s,
+                            team    = tonumber(f[idx + 3]) or 1,
+                            ready   = (f[idx + 4] == "1"),
+                            faction = f[idx + 5] or "humans",
                         }
-                        idx = idx + 5
+                        idx = idx + 6
                     end
                 elseif tag == "CHAT" then
                     game:add_lobby_chat(f[1] or "PLAYER", f[2] or "")
@@ -857,11 +929,11 @@ function M:update(game, dt)
         end,
     })
 
-    -- 3. Host periodic tile delta flush & 15 Hz state snapshots during gameplay
+    -- 3. Host periodic tile delta flush & 10 Hz state snapshots during gameplay
     if self.net.role == "host" and game.state == "playing" then
         self:flush_tile_deltas()
         self.snap_timer = self.snap_timer + dt
-        if self.snap_timer >= 0.066 then
+        if self.snap_timer >= 0.10 then
             self.snap_timer = 0
             self:broadcast_snapshot(game)
             self:check_mp_victory(game)

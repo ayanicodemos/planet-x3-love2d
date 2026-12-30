@@ -12,18 +12,19 @@ local MP = require("src.mp")
 
 local M = {}
 
--- Resource cost tables (0-indexed, matching COST_MIN / COST_GAS / COST_NRG in game.s)
-local COST_MIN = { [0]=20, 25, 5, 16, 32, 50, 48, 35, 16, 30, 40, 3, 4, 16, 30, 0 }
-local COST_GAS = { [0]=5,  5,  0, 0,  10, 10, 10, 10, 2,  5,  10, 0, 0, 32, 5,  0 }
-local COST_NRG = { [0]=5,  0,  0, 3,  12, 10, 10, 10, 1,  3,  5,  1, 2, 32, 5,  30 }
+-- Resource cost tables (0-indexed, matching COST_MIN / COST_GAS / COST_NRG in game.s + 16..23 Protoids)
+local COST_MIN = { [0]=20, 25, 5, 16, 32, 50, 48, 35, 16, 30, 40, 3, 4, 16, 30, 0,  40, 28, 20, 35, 12, 22, 38, 14 }
+local COST_GAS = { [0]=5,  5,  0, 0,  10, 10, 10, 10, 2,  5,  10, 0, 0, 32, 5,  0,  0,  0,  0,  0,  0,  0,  5,  0  }
+local COST_NRG = { [0]=5,  0,  0, 3,  12, 10, 10, 10, 1,  3,  5,  1, 2, 32, 5,  30, 5,  0,  0,  5,  0,  2,  4,  3  }
 
--- Building construction tables (0..7, matching BDATA_* in builder.s)
+-- Building construction tables (0..7 Human, 16..19 Playable Protoid)
 -- 0=HQ, 1=PowerStation, 2=SolarPanel, 3=GasRefinery, 4=Radar, 5=Factory, 6=MissileSilo, 7=Smelter
-local BDATA_TYPE    = { [0]=20,  22,  23,  24,  21,  25,  26,  27 }
-local BDATA_AI      = { [0]=4,   1,   2,   10,  0,   0,   0,   8  }
-local BDATA_HEALTH  = { [0]=200, 150, 75,  125, 100, 175, 220, 145 }
-local BDATA_TILE_TL = { [0]=124, 120, 122, 126, 108, 104, 138, 106 }
-local BDATA_SPEED   = { [0]=10,  10,  6,   7,   10,  15,  15,  8  }
+-- 16=ProtFactory, 17=BioExtractor, 18=EnergyCore, 19=PyramidHQ
+local BDATA_TYPE    = { [0]=20,  22,  23,  24,  21,  25,  26,  27,  [16]=38,  [17]=36,  [18]=39,  [19]=33  }
+local BDATA_AI      = { [0]=4,   1,   2,   10,  0,   0,   0,   8,   [16]=0,   [17]=56,  [18]=57,  [19]=55  }
+local BDATA_HEALTH  = { [0]=200, 150, 75,  125, 100, 175, 220, 145, [16]=175, [17]=150, [18]=150, [19]=250 }
+local BDATA_TILE_TL = { [0]=124, 120, 122, 126, 108, 104, 138, 106, [16]=186, [17]=184, [18]=188, [19]=204 }
+local BDATA_SPEED   = { [0]=10,  10,  6,   7,   10,  15,  15,  8,   [16]=12,  [17]=9,   [18]=8,   [19]=12  }
 
 -- Directional tiles per unit_type (matching DIR_TILE_* in game.s)
 local DIR_TILE_UP    = { [3]=0x8E, [4]=0x5F, [10]=0x5B }
@@ -31,11 +32,12 @@ local DIR_TILE_DOWN  = { [3]=0x8F, [4]=0x61, [10]=0x5D }
 local DIR_TILE_LEFT  = { [1]=0x50, [2]=0x58, [3]=0x8C, [4]=0x5E, [5]=0xA8, [6]=0xAA, [7]=0xAD, [8]=0x52, [9]=0x54, [10]=0x5A }
 local DIR_TILE_RIGHT = { [1]=0x51, [2]=0x59, [3]=0x8D, [4]=0x60, [5]=0xA9, [6]=0xAB, [7]=0xAE, [8]=0x53, [9]=0x55, [10]=0x5C }
 
--- Abortable AI types (matching CANABORT in game.s + modern AI 44/45)
+-- Abortable AI types (matching CANABORT in game.s + modern AI 44/45 + playable Protoid 50..53)
 local CANABORT = {
     [3]=true, [5]=true, [6]=true, [7]=true, [13]=true, [14]=true, [15]=true,
     [16]=true, [17]=true, [22]=true, [24]=true, [25]=true, [26]=true,
     [40]=true, [41]=true, [42]=true, [44]=true, [45]=true,
+    [50]=true, [51]=true, [52]=true, [53]=true,
 }
 
 -- Enemy building tables (matching PROTBLD_* in backgrnd.s)
@@ -361,8 +363,9 @@ end
 
 function M:queue_production(bldg, prod_ai, cost_id)
     local cur_ai = self.unit_ai[bldg]
-    local is_hq = (self.unit_type[bldg] == 20)
-    local is_idle = is_hq and (cur_ai == 4) or (cur_ai == 0)
+    local ut = self.unit_type[bldg]
+    local is_hq = (ut == 20 or ut == 33)
+    local is_idle = (ut == 20 and cur_ai == 4) or (ut == 33 and (cur_ai == 55 or cur_ai == 0)) or (not is_hq and cur_ai == 0)
 
     local q = self.build_queue[bldg]
     if not is_idle and q and #q >= 5 then
@@ -1042,9 +1045,9 @@ function M:run_unit_ai(u, ai)
             self.unit_alt_x[u] = 0
         end
 
-    elseif ai == 6 or ai == 7 or ai == 22 or ai == 24 or ai == 40 or ai == 41 or ai == 42 then
-        -- Unit production (Factory or HQ) with automatic Build Queue support!
-        self.unit_timer[u] = 25
+    elseif ai == 6 or ai == 7 or ai == 22 or ai == 24 or ai == 40 or ai == 41 or ai == 42 or ai == 50 or ai == 51 or ai == 52 then
+        -- Unit production (Human Factory/HQ + Playable Protoid Pyramid/ProtFactory) with Build Queue!
+        self.unit_timer[u] = (ai >= 50) and 20 or 25
         self.unit_working[u] = self.unit_working[u] + 1
         if self.unit_working[u] >= 11 then
             local water_only = (ai == 24)
@@ -1072,6 +1075,9 @@ function M:run_unit_ai(u, ai)
                     [40] = { t=10, tile=0x5A, hp=45,  ai=0  }, -- Fighter Jet!
                     [41] = { t=9,  tile=0x54, hp=20,  ai=0  }, -- Scout
                     [42] = { t=8,  tile=0x52, hp=10,  ai=43 }, -- Soldier
+                    [50] = { t=5,  tile=0xA8, hp=50,  ai=0  }, -- Protoid Worker
+                    [51] = { t=6,  tile=0xAA, hp=100, ai=0  }, -- Protoid Warrior
+                    [52] = { t=7,  tile=0xAD, hp=180, ai=0  }, -- Protoid Tank
                 }
                 local sp = spec[ai]
                 self.unit_type[slot] = sp.t
@@ -1106,7 +1112,8 @@ function M:run_unit_ai(u, ai)
                 self.unit_timer[u] = 25
             else
                 self.unit_working[u] = 0
-                self.unit_ai[u] = (ai == 42) and 4 or 0
+                local bt = self.unit_type[u]
+                self.unit_ai[u] = (bt == 20 and 4) or (bt == 33 and 55) or 0
             end
         end
 
@@ -1201,9 +1208,9 @@ function M:run_unit_ai(u, ai)
         end
         self.unit_ai[u] = 0
 
-    elseif ai == 18 then -- Alien Sentry Pod
-        self.unit_timer[u] = 28
-        self:ai_auto_shoot(u, 0, 63, 5, 4, 15, 0xB6)
+    elseif ai == 18 then -- Alien / Playable Sentry Pod (anti-ground + anti-air defense!)
+        self.unit_timer[u] = 24
+        self:ai_auto_shoot(u, 0, 63, 6, 5, 16, 0xB6)
 
     elseif ai == 19 then -- Tank Self-Destruct
         self.unit_timer[u] = 3
@@ -1312,6 +1319,64 @@ function M:run_unit_ai(u, ai)
         self.unit_timer[u] = 18
         self:ai_auto_shoot(u, 64, 195, 4, 4, 8, 0xB7)
 
+    elseif ai == 53 then -- Playable Protoid Worker deploys a Sentry Pod (0xAF) nearby
+        self.unit_timer[u] = 8
+        self.unit_working[u] = self.unit_working[u] + 1
+        if self.unit_working[u] >= 11 then
+            local ux, uy = self.unit_x[u], self.unit_y[u]
+            local own = self.unit_owner[u] or 1
+            local px, py = nil, nil
+            for _, o in ipairs({ {1,0}, {-1,0}, {0,1}, {0,-1}, {1,1}, {-1,1} }) do
+                local nx, ny = ux + o[1], uy + o[2]
+                if nx >= 1 and nx <= 254 and ny >= 1 and ny <= 126 then
+                    local t = self:map_get(nx, ny)
+                    if band(self.tiledata.attrib[t] or 0, 0x01) ~= 0 then
+                        px, py = nx, ny
+                        break
+                    end
+                end
+            end
+            local slot = px and self:alloc_player_slot(own, true) or nil
+            if slot and px then
+                self.unit_type[slot] = 30 -- Sentry Pod
+                self.unit_owner[slot] = own
+                self.unit_tile[slot] = 0xAF
+                self.unit_tile_under[slot] = self:map_get(px, py)
+                self.unit_health[slot] = 100
+                self.unit_ai[slot] = 18 -- Automated Sentry Pod turret!
+                self.unit_timer[slot] = 10
+                self.unit_x[slot] = px
+                self.unit_y[slot] = py
+                self:map_set(px, py, 0xAF)
+                self.audio:play_sfx(13)
+            end
+            self.unit_ai[u] = 0
+            self.unit_working[u] = 0
+        end
+
+    elseif ai == 55 then -- Playable Protoid Pyramid HQ passive trickle
+        self.unit_timer[u] = 120
+        local own = self.unit_owner[u] or 1
+        self:with_player_res(own, function()
+            self.qty_minerals = math.min(255, self.qty_minerals + 2)
+            self.qty_energy   = math.min(255, self.qty_energy + 1)
+        end)
+
+    elseif ai == 56 then -- Playable Protoid Bio-Extractor (passive mineral income!)
+        self.unit_timer[u] = 95
+        local own = self.unit_owner[u] or 1
+        self:with_player_res(own, function()
+            self.qty_minerals = math.min(255, self.qty_minerals + 6)
+        end)
+
+    elseif ai == 57 then -- Playable Protoid Energy Core (passive energy + gas!)
+        self.unit_timer[u] = 95
+        local own = self.unit_owner[u] or 1
+        self:with_player_res(own, function()
+            self.qty_energy = math.min(255, self.qty_energy + 5)
+            self.qty_gas    = math.min(255, self.qty_gas + 2)
+        end)
+
     elseif ai == 44 then -- Modern Attack-Chase AI: pursue enemy and keep firing until destroyed!
         self:ai_attack_chase(u)
 
@@ -1323,7 +1388,8 @@ end
 function M:ai_attack_chase(u)
     local target = self.unit_gen_b[u]
     local ut = self.unit_type[u]
-    if not target or target < 64 or target > 195 or self.unit_type[target] == 0 then
+    local own = self.mp_active and (self.unit_owner[u] or 1) or 1
+    if not target or self.unit_type[target] == 0 or not self:is_enemy_unit(target, own) then
         self.unit_ai[u] = (ut == 8) and 43 or 0
         self.unit_gen_b[u] = 0
         self.unit_paths[u] = nil
@@ -1332,16 +1398,16 @@ function M:ai_attack_chase(u)
 
     local ux, uy = self.unit_x[u], self.unit_y[u]
     local tx, ty = self.unit_x[target], self.unit_y[target]
-    local rx = (ut == 10) and 6 or ((ut == 8) and 4 or 5)
-    local ry = (ut == 10) and 5 or 4
+    local rx = (ut == 10 or ut == 8) and 4 or 5
+    local ry = 4
 
     if math.abs(tx - ux) <= rx and math.abs(ty - uy) <= ry then
         -- In range: fire and wait for weapon cooldown!
-        local dmg = (ut == 3) and 50 or ((ut == 10) and 30 or ((ut == 8) and 8 or 25))
-        local ptile = (ut == 3 or ut == 10) and 0xB6 or 0xB7
+        local dmg = (ut == 3 or ut == 7) and 50 or ((ut == 10) and 22 or ((ut == 8) and 8 or 25))
+        local ptile = (ut == 3 or ut == 7 or ut == 10) and 0xB6 or 0xB7
         self.last_attack_x, self.last_attack_y = tx, ty
         self:spawn_projectile(ux, uy, tx, ty, target, dmg, ptile)
-        self.unit_timer[u] = (ut == 10) and 8 or ((ut == 8) and 14 or 10)
+        self.unit_timer[u] = (ut == 10) and 12 or ((ut == 8) and 14 or 10)
         self.unit_paths[u] = nil
         return
     end
@@ -2174,6 +2240,14 @@ function M:get_command_actions()
             { name = "PREV BLDGS",   key = "return", badge = "<", icon = "more",   hint = "ENTER: PAGE 1" },
             { name = "CANCEL BUILD", key = "escape", badge = "X", icon = "abort",  hint = "ESC / R-CLICK", danger = true },
         }
+    elseif self.build_menu_page == 3 then -- Playable Protoids Build Menu
+        return {
+            { name = "PROT FACTORY", key = "f", badge = "F", bldg_tile = 186, cost_id = 16 },
+            { name = "BIO-EXTRACT",  key = "e", badge = "E", bldg_tile = 184, cost_id = 17 },
+            { name = "ENERGY CORE",  key = "p", badge = "P", bldg_tile = 188, cost_id = 18 },
+            { name = "PYRAMID HQ",   key = "h", badge = "H", bldg_tile = 204, cost_id = 19 },
+            { name = "CANCEL BUILD", key = "escape", badge = "X", icon = "abort", hint = "ESC / R-CLICK", danger = true },
+        }
     end
 
     local su = self.selected_unit
@@ -2181,8 +2255,8 @@ function M:get_command_actions()
     if ut == 0 then return {} end
     local ai = self.unit_ai[su]
 
-    local is_prod_bldg = (ut == 25 or ut == 20)
-    if ai ~= 0 and ai ~= 38 and ai ~= 23 and ai ~= 4 and not is_prod_bldg then
+    local is_prod_bldg = (ut == 25 or ut == 20 or ut == 33 or ut == 38)
+    if ai ~= 0 and ai ~= 38 and ai ~= 23 and ai ~= 4 and ai ~= 55 and not is_prod_bldg then
         if CANABORT[ai] then
             return {
                 { name = "ABORT ORDER", key = "a", badge = "A", icon = "abort", hint = "KEY:A CANCEL", danger = true },
@@ -2225,6 +2299,34 @@ function M:get_command_actions()
         return {
             { name = "MANUAL ATTACK", key = "m", badge = "M", icon = "manual_attack", hint = "KEY:M AIM TILE" },
         }
+    elseif ut == 5 then -- Playable Protoid Worker
+        return {
+            { name = "BUILD HIVE",    key = "b",     badge = "B", icon = "build",       hint = "KEY:B PROTO BLDG" },
+            { name = "SENTRY POD",    key = "s",     badge = "S", tile = 0xAF,          cost_id = 23 },
+            { name = "ATTACK TARGET", key = "space", badge = "*", icon = "auto_attack", hint = "SPACE / R-CLK" },
+        }
+    elseif ut == 6 or ut == 7 then -- Playable Protoid Warrior / Protoid Tank
+        return {
+            { name = "ATTACK TARGET", key = "space", badge = "*", icon = "auto_attack", hint = "SPACE / R-CLK" },
+        }
+    elseif ut == 33 then -- Playable Protoid Pyramid HQ
+        local acts = {
+            { name = "PROTO WORKER", key = "w", badge = "W", tile = 0xA8, cost_id = 20, prod_ai = 50 },
+        }
+        if ai == 50 then
+            acts[#acts + 1] = { name = "ABORT QUEUE", key = "a", badge = "A", icon = "abort", hint = "REFUNDS QUEUE", danger = true }
+        end
+        return acts
+    elseif ut == 38 then -- Playable Protoid Factory
+        local acts = {
+            { name = "PROTO WORKER",  key = "w", badge = "W", tile = 0xA8, cost_id = 20, prod_ai = 50 },
+            { name = "PROTO WARRIOR", key = "r", badge = "R", tile = 0xAA, cost_id = 21, prod_ai = 51 },
+            { name = "PROTO TANK",    key = "t", badge = "T", tile = 0xAD, cost_id = 22, prod_ai = 52 },
+        }
+        if ai == 50 or ai == 51 or ai == 52 then
+            acts[#acts + 1] = { name = "ABORT QUEUE", key = "a", badge = "A", icon = "abort", hint = "REFUNDS QUEUE", danger = true }
+        end
+        return acts
     elseif ut == 20 then -- HQ
         local acts = {
             { name = "INFANTRY", key = "i", badge = "I", tile = 0x52, cost_id = 12, prod_ai = 42 },
@@ -2351,6 +2453,34 @@ function M:get_command_lines()
         return { { "SPACE-ATTACK", C.BLACK, "space", nil } }
     elseif ut == 9 then -- Scout
         return { { "M-MANUAL", C.BLACK, "m", nil }, { "  ATTACK", C.BLACK, "m", nil } }
+    elseif ut == 5 then -- Playable Protoid Worker
+        return {
+            { name = "BUILD HIVE",    key = "b",     badge = "B", icon = "build",       hint = "KEY:B PROTO BLDG" },
+            { name = "SENTRY POD",    key = "s",     badge = "S", tile = 0xAF,          cost_id = 23 },
+            { name = "ATTACK TARGET", key = "space", badge = "*", icon = "auto_attack", hint = "SPACE / R-CLK" },
+        }
+    elseif ut == 6 or ut == 7 then -- Playable Protoid Warrior / Protoid Tank
+        return {
+            { name = "ATTACK TARGET", key = "space", badge = "*", icon = "auto_attack", hint = "SPACE / R-CLK" },
+        }
+    elseif ut == 33 then -- Playable Protoid Pyramid HQ
+        local acts = {
+            { name = "PROTO WORKER", key = "w", badge = "W", tile = 0xA8, cost_id = 20, prod_ai = 50 },
+        }
+        if ai == 50 then
+            acts[#acts + 1] = { name = "ABORT QUEUE", key = "a", badge = "A", icon = "abort", hint = "REFUNDS QUEUE", danger = true }
+        end
+        return acts
+    elseif ut == 38 then -- Playable Protoid Factory
+        local acts = {
+            { name = "PROTO WORKER",  key = "w", badge = "W", tile = 0xA8, cost_id = 20, prod_ai = 50 },
+            { name = "PROTO WARRIOR", key = "r", badge = "R", tile = 0xAA, cost_id = 21, prod_ai = 51 },
+            { name = "PROTO TANK",    key = "t", badge = "T", tile = 0xAD, cost_id = 22, prod_ai = 52 },
+        }
+        if ai == 50 or ai == 51 or ai == 52 then
+            acts[#acts + 1] = { name = "ABORT QUEUE", key = "a", badge = "A", icon = "abort", hint = "REFUNDS QUEUE", danger = true }
+        end
+        return acts
     elseif ut == 20 then -- HQ
         local rows = { { "I-INFANTRY", C.BLACK, "i", 12 } }
         if ai == 42 then rows[2] = { "A-ABORT", C.ALT, "a", nil } end
@@ -2593,6 +2723,19 @@ function M:exec_unit_key_for_player(pid, su, key)
                 self:queue_production(su, wx and 24 or 40, 14)
             elseif key == "s" then self:queue_production(su, 41, 8)
             end
+        elseif ut == 33 and key == "w" then
+            self:queue_production(su, 50, 20)
+        elseif ut == 38 then -- Playable Prot Factory
+            if key == "w" then self:queue_production(su, 50, 20)
+            elseif key == "r" then self:queue_production(su, 51, 21)
+            elseif key == "t" then self:queue_production(su, 52, 22)
+            end
+        elseif ut == 5 and key == "s" and ai == 0 then -- Deploy Sentry Pod
+            if self:check_resources(23) then
+                self.unit_ai[su] = 53
+                self.unit_working[su] = 0
+                self.unit_timer[su] = 5
+            end
         elseif ut == 20 and key == "i" then
             self:queue_production(su, 42, 12)
         elseif ut == 2 and key == "d" and ai == 0 then
@@ -2764,6 +2907,12 @@ function M:keypressed(key)
             elseif key == "s" then self:begin_build_structure(2)
             elseif key == "g" then self:begin_build_structure(3)
             end
+        elseif self.build_menu_page == 3 then -- Playable Protoid build menu
+            if key == "f" then self:begin_build_structure(16)
+            elseif key == "e" then self:begin_build_structure(17)
+            elseif key == "p" then self:begin_build_structure(18)
+            elseif key == "h" then self:begin_build_structure(19)
+            end
         else
             if key == "r" then self:begin_build_structure(4)
             elseif key == "m" then self:begin_build_structure(6)
@@ -2778,11 +2927,21 @@ function M:keypressed(key)
     local ut = self.unit_type[su]
     local ai = self.unit_ai[su]
 
+    -- Playable Protoid local hotkeys (Host & Client)
+    if ut == 5 and key == "b" and ai == 0 then
+        self.build_menu_page = 3
+        self.audio:play_sfx(7)
+        return
+    end
+
     -- Multiplayer Client: forward production / unit action commands directly to Host!
     if self.mp_active and not self.mp_is_host and self:is_own_unit(su, self.local_player) then
         local fwd = (key == "a" and CANABORT[ai])
             or (ut == 25 and (key == "b" or key == "t" or key == "h" or key == "f" or key == "s"))
             or (ut == 20 and key == "i")
+            or (ut == 33 and key == "w")
+            or (ut == 38 and (key == "w" or key == "r" or key == "t"))
+            or (ut == 5 and key == "s")
             or (ut == 2 and key == "d")
             or (ut == 3 and (key == "s" or key == "a"))
             or (ut == 26 and (key == "b" or key == "l"))
@@ -2791,6 +2950,13 @@ function M:keypressed(key)
             self.audio:play_sfx(7)
             return
         end
+    end
+
+    -- Host local Protoid production & Sentry Pod hotkeys
+    if (ut == 33 and key == "w") or (ut == 38 and (key == "w" or key == "r" or key == "t")) or (ut == 5 and key == "s" and ai == 0) then
+        self:exec_unit_key_for_player(self.local_player, su, key)
+        self.audio:play_sfx(7)
+        return
     end
 
     if key == "escape" then
@@ -2961,6 +3127,10 @@ function M:keypressed(key)
         if ut == 1 and ai == 0 and self.unit_gen_c[su] ~= 0 then
             self:start_browse(false, function(cancelled, tx, ty)
                 if cancelled then return end
+                if self.mp_active and not self.mp_is_host then
+                    self.mp_ctrl:send_cmd_tile_action(su, 16, tx, ty)
+                    return
+                end
                 self.unit_dest_x[su] = tx; self.unit_dest_y[su] = ty
                 self.unit_gen_a[su] = 16; self.unit_ai[su] = 13; self.unit_timer[su] = 2
             end)
@@ -2972,6 +3142,10 @@ function M:keypressed(key)
         if ut == 1 and ai == 0 and self.unit_gen_c[su] == 0 then
             self:start_browse(false, function(cancelled, tx, ty)
                 if cancelled then return end
+                if self.mp_active and not self.mp_is_host then
+                    self.mp_ctrl:send_cmd_tile_action(su, 15, tx, ty)
+                    return
+                end
                 self.unit_dest_x[su] = tx; self.unit_dest_y[su] = ty
                 self.unit_gen_a[su] = 15; self.unit_ai[su] = 13; self.unit_timer[su] = 2
             end)
@@ -2980,6 +3154,10 @@ function M:keypressed(key)
         if ut == 1 and ai == 0 then
             self:start_browse(false, function(cancelled, tx, ty)
                 if cancelled then return end
+                if self.mp_active and not self.mp_is_host then
+                    self.mp_ctrl:send_cmd_tile_action(su, 17, tx, ty)
+                    return
+                end
                 self.unit_dest_x[su] = tx; self.unit_dest_y[su] = ty
                 self.unit_gen_a[su] = 17; self.unit_ai[su] = 13; self.unit_timer[su] = 2
             end)
@@ -2988,6 +3166,10 @@ function M:keypressed(key)
         if ut == 1 and ai == 0 then
             self:start_browse(false, function(cancelled, tx, ty)
                 if cancelled then return end
+                if self.mp_active and not self.mp_is_host then
+                    self.mp_ctrl:send_cmd_tile_action(su, 25, tx, ty)
+                    return
+                end
                 self.unit_dest_x[su] = tx; self.unit_dest_y[su] = ty
                 self.unit_gen_a[su] = 25; self.unit_ai[su] = 13; self.unit_timer[su] = 2
             end)
@@ -2996,6 +3178,10 @@ function M:keypressed(key)
         if ut == 1 and ai == 0 then
             self:start_browse(false, function(cancelled, tx, ty)
                 if cancelled then return end
+                if self.mp_active and not self.mp_is_host then
+                    self.mp_ctrl:send_cmd_tile_action(su, 26, tx, ty)
+                    return
+                end
                 self.unit_dest_x[su] = tx; self.unit_dest_y[su] = ty
                 self.unit_gen_a[su] = 26; self.unit_ai[su] = 13; self.unit_timer[su] = 2
             end)
@@ -3483,7 +3669,7 @@ function M:exec_rclick_for_player(pid, squad, tx, ty)
     local ut = self.unit_type[su]
     local ai = self.unit_ai[su]
 
-    if #squad == 1 and (ut == 25 or ut == 20) then
+    if #squad == 1 and (ut == 25 or ut == 20 or ut == 33 or ut == 38) then
         self.rally_points[su] = { x = tx, y = ty }
         return "move"
     end
@@ -3513,7 +3699,7 @@ function M:exec_rclick_for_player(pid, squad, tx, ty)
         local u_t = self.unit_type[u]
         local u_ai = self.unit_ai[u]
         if self:is_mobile_unit(u) and (u_ai == 0 or u_ai == 43 or u_ai == 5 or u_ai == 38 or u_ai == 44 or u_ai == 45) then
-            if is_enemy and (u_t == 2 or u_t == 3 or u_t == 4 or u_t == 8 or u_t == 9 or u_t == 10) then
+            if is_enemy and (u_t == 2 or u_t == 3 or u_t == 4 or u_t == 5 or u_t == 6 or u_t == 7 or u_t == 8 or u_t == 9 or u_t == 10) then
                 self.unit_gen_b[u] = target
                 self.unit_ai[u] = 44
                 self.unit_paths[u] = nil

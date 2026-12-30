@@ -689,10 +689,28 @@ function M:render_mp_lobby(game, ww, wh, s)
         draw_label(self.font_md, string.format("P%d  %s", idx, pname), tx, sy + math.floor(8 * s), col_txt[1], col_txt[2], col_txt[3], 1)
         draw_label(self.font_sm, tc.name, tx, sy + math.floor(29 * s), tc.r, tc.g, tc.b, 1)
 
-        local st_w = math.floor(96 * s)
-        local tm_w = math.floor(92 * s)
+        local st_w = math.floor(86 * s)
+        local tm_w = math.floor(78 * s)
+        local fc_w = math.floor(88 * s)
         local b_h = math.floor(30 * s)
         local b_y = sy + math.floor((slot_h - b_h) / 2)
+
+        -- Faction toggle (Humans vs Protoids!)
+        local flbl = (slot.faction == "protoids") and "Protoids" or "Humans"
+        self:add_button("slot_fac_" .. idx, flbl, m + lw - 22 - st_w - tm_w - fc_w - 16, b_y, fc_w, b_h, {
+            font = self.font_sm,
+            danger = (slot.faction == "protoids"),
+            on_click = function()
+                if is_host then
+                    slot.faction = (slot.faction == "protoids") and "humans" or "protoids"
+                    game.mp_ctrl:broadcast_lobby(game)
+                    game.audio:play_sfx(7)
+                elseif is_me then
+                    game.mp_ctrl:send_client_slot_toggle(game, "faction")
+                    game.audio:play_sfx(7)
+                end
+            end,
+        })
 
         local tlbl = (mp.mode_idx == 2) and (slot.team == 1 and "Team A" or "Team B")
             or (mp.mode_idx == 3 and "Humans" or "FFA")
